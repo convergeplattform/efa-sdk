@@ -16,10 +16,15 @@ cp .env.example .env
 # Set DATABASE_URL or APP_DB_* vars
 # Set ENVIRONMENT=development and COOKIE_SECURE=false
 #   (.env.example ships production values)
+# For /dev/token also add (neither is in .env.example):
+#   JWT_PRIVATE_KEY  base64 RSA private key, JWT_PUBLIC_KEY must be its public key:
+#                    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\n'
+#   DATABASE_URL     (or DB_DRIVER=sqlite plus SQLITE_PATH)
 
-# 2. Backend
+# 2. Backend (npm run dev does not read .env — load the values into the shell)
 cd backend
 npm install
+set -a; . ../.env; set +a
 npm run dev
 
 # 3. Frontend (separate terminal)
@@ -30,7 +35,7 @@ npm run dev
 
 The frontend dev server proxies `/api` and `/dev` to `http://localhost:3001`.
 
-With `ENVIRONMENT=development`, visiting the frontend will:
+`/dev/token` only exists with an explicit `ENVIRONMENT=development` (unset = off). With it, visiting the frontend dev server will:
 1. Detect it's not in an iframe
 2. Call `GET /dev/token` to get a mock identity JWT (sub/name/email/tenant — no permissions)
 3. Exchange it for an `app_session` cookie
@@ -41,9 +46,13 @@ With `ENVIRONMENT=development`, visiting the frontend will:
 ### Running in Docker locally
 
 ```bash
-# Override ENVIRONMENT for local Docker dev (enables /dev/token)
-ENVIRONMENT=development docker compose up --build
+docker compose up --build
 ```
+
+The containers behave like production: the images set `NODE_ENV=production`, so
+`/dev/token` is off whatever `ENVIRONMENT` says, and the frontend nginx answers `/dev/`
+with 404. Opened directly (not embedded in efa one) the app shows "Not running in
+Converge or dev mode". For a login without efa one use `npm run dev` (above).
 
 The frontend service exposes a host port (e.g. `6802:80`) — required for iframe embedding in efa-one.
 

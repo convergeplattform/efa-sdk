@@ -55,9 +55,13 @@ app.use('/health', healthRouter);
 app.use('/api/openapi.json', openapiRouter);
 app.use('/api/auth', authRouter);
 
-// Dev routes – only active when ENVIRONMENT is not 'production'
-if (process.env.ENVIRONMENT !== 'production') {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+// Dev routes – nur bei ausdrücklich ENVIRONMENT=development und nie im gebauten
+// Image. Fehlt ENVIRONMENT oder steht etwas anderes drin (production, staging,
+// Tippfehler), bleibt /dev/token aus. NODE_ENV=production setzen beide Dockerfiles:
+// Bestandsinstanzen tragen aus älteren .env.example-Fassungen noch
+// ENVIRONMENT=development in der App-.env, das darf dort nichts freischalten.
+if (process.env.ENVIRONMENT === 'development' && process.env.NODE_ENV !== 'production') {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const devRouter = require('./routes/dev').default;
   app.use('/dev', devRouter);
   log('warn', 'Dev routes enabled – do not use in production');
@@ -127,7 +131,7 @@ async function startServer(): Promise<void> {
     // Daten gelöschter Benutzer entfernen (Pflicht, CLAUDE.md → „Gelöschte Benutzer“).
     onUserDeleted(deleteUserData);
     app.listen(PORT, async () => {
-      log('info', `Server started`, { port: PORT, environment: process.env.ENVIRONMENT ?? 'development' });
+      log('info', `Server started`, { port: PORT, environment: process.env.ENVIRONMENT ?? '(unset)' });
 
       // ── Custom Permissions bei Converge registrieren ─────────────────────
       // Der Kernel legt automatisch nur .default an — jede weitere Permission

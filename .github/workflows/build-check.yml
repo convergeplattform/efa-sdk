@@ -112,6 +112,11 @@ jobs:
       - name: Typecheck Testcode
         working-directory: ${{ matrix.dir }}
         run: npm run typecheck:test --if-present
+      # Das Scaffold bringt ESLint mit (efa #143); ein neues App-Repo soll mit einem
+      # lint-sauberen Stand starten. Der Job-Name bleibt (Required-Check-Kontext).
+      - name: npm run lint (ESLint des Scaffolds)
+        working-directory: ${{ matrix.dir }}
+        run: npm run lint
       # Ein Scaffold, das nicht kompiliert, würde still ausgeliefert und erst im ersten
       # /new-app-Docker-Build knallen. backend: `tsc`, frontend: `tsc && vite build`.
       - name: npm run build (kompiliert das Scaffold?)

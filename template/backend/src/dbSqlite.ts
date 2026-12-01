@@ -59,7 +59,7 @@ export function createSqlitePool(): SqlitePool {
   // Lazy require: better-sqlite3 ist eine optionalDependency und ein Native-Modul.
   // Der Postgres-Stack lädt diese Datei nie, also darf der require nicht beim
   // Modul-Load passieren.
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Database: typeof import('better-sqlite3') = require('better-sqlite3');
   const db = new Database(file);
   db.pragma('journal_mode = WAL');

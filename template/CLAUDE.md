@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.17.1
+efa-app-template-version: 1.18.0
 
 ## What this is
 
@@ -102,8 +102,14 @@ Failure policy:
 - Do not accept manual host/port fallback outside registry.
 
 ### Dev routes are automatically disabled in production
-The Dockerfile sets `ENVIRONMENT=production`. The `/dev/token` route only registers
-when `ENVIRONMENT !== 'production'`. Never change this.
+The `/dev/token` route (login without efa one) only registers when
+`ENVIRONMENT=development` is set explicitly **and** `NODE_ENV` is not `production`
+(`backend/src/index.ts`, plus a second guard in `routes/dev.ts`). Unset or any other
+`ENVIRONMENT` value keeps it off, so an instance whose `.env` lacks `ENVIRONMENT` never
+serves it. Both Dockerfiles set `NODE_ENV=production`, so a built image never serves it,
+even when an older `.env` still carries `ENVIRONMENT=development`. `.env.example` ships
+`ENVIRONMENT=production`, and the frontend nginx answers `/dev/` with 404. Locally
+`/dev/token` is reached only through `npm run dev` (Vite proxy). Never loosen this check.
 
 ### CI/CD ist nicht deine Aufgabe — außer der User verlangt es ausdrücklich
 Eine App braucht für efa one **keine CI/CD-Pipeline**. Die einzige Voraussetzung fürs
@@ -119,8 +125,20 @@ Deshalb:
 - Die Dateien unter `.github/` sind der **interne Qualitätsstandard von efa one** für die
   eigenen Apps und für alle anderen eine **Empfehlung**. Sie dürfen bleiben, angepasst oder
   gelöscht werden — nichts davon prüft efa one beim Installieren.
-- Was zählt, ist lokal prüfbar: `npm test`, `npm run typecheck`, `docker compose up -d --build`;
-  `scripts/ci-local.sh` als empfohlener Sicherheits-/Lizenz-Check.
+- Was zählt, ist lokal prüfbar: `npm test`, `npm run typecheck`, `npm run lint`,
+  `docker compose up -d --build`; `scripts/ci-local.sh` als empfohlener Sicherheits-/Lizenz-Check.
+
+### ESLint ab dem ersten Commit
+
+`backend/eslint.config.mjs` und `frontend/eslint.config.mjs` bringen die Baseline der
+efa-one-Apps mit (`@eslint/js` + `typescript-eslint`, im Frontend dazu
+`eslint-plugin-react-hooks`): echte Bugs sind `error`, Stilfragen `warn`. Pflicht ist der
+`no-restricted-syntax`-Block gegen `toLocaleDateString`/`toLocaleTimeString`/
+`toLocaleString()` auf Datumswerten (DESIGN_SYSTEM.md → „Datum & Uhrzeit“): im Frontend
+über `@efa-one/sdk/frontend/format`, im Backend über `Intl.DateTimeFormat` mit expliziten
+`2-digit`-Optionen. `npm run lint` (in `backend/` und `frontend/`) muss fehlerfrei
+sein, der Build-Check-Workflow prüft es. Den Block nicht entfernen; typescript-eslint
+braucht TypeScript < 6.1, deshalb bleibt `typescript` exakt auf `6.0.3`.
 
 ### Tests: die mitgelieferte Basis erweitern, nicht ersetzen
 
@@ -1287,7 +1305,7 @@ gespiegelt). Verbindliche Quelle: `apps/converge-kernel/backend/src/services/com
 Requests to your app always pass through (Standard-Stack) two proxy hops:
 
 1. efa-one gateway: `/apps/{serviceKey}/...`
-2. App frontend nginx: `/api/*`, `/dev/*`, `/health` -> app backend (`:3001`)
+2. App frontend nginx: `/api/*`, `/health` -> app backend (`:3001`); `/dev/*` answers 404
 
 Im **Single-Container-Stack** entfällt Hop 2: Das Gateway routet `/apps/{serviceKey}/`
 direkt auf den backend-Container (`:3001`), der SPA **und** `/api` selbst bedient. Es gibt
@@ -1344,7 +1362,7 @@ gegen `/^[a-z][a-z0-9_]{1,63}$/` — Hyphens werden mit `HTTP 500` abgelehnt.
   beides in ein Node-Image; die SPA landet unter `/app/public` und wird via `SERVE_STATIC=true`
   von Express ausgeliefert. Das Runtime-Image installiert kurz `python3/make/g++` für die
   native `better-sqlite3`-Kompilierung (Alpine/musl hat keine Prebuilds) und entfernt sie wieder.
-- `ENVIRONMENT` in docker-compose.yml is `${ENVIRONMENT:-production}` — set to `development` in `.env` for local dev (enables `/dev/token` route)
+- `ENVIRONMENT` comes from `.env` (`env_file`); `.env.example` ships `production`. Only `ENVIRONMENT=development` outside a built image (`NODE_ENV` not `production`) enables `/dev/token`, i.e. only with `npm run dev`; the frontend nginx answers `/dev/` with 404
 - Backend Dockerfile: `rootDir: ".."` in tsconfig means tsc output lands in `dist/backend/src/` (not `dist/src/`). CMD and asset copy paths must use `dist/backend/src/`
 - Frontend Dockerfile: uses `npx vite build` directly (not `npm run build`) to skip a redundant `tsc` type-check in the image — Vite bundles the SDK's ESM output from `node_modules` directly
 - `.dockerignore` excludes `node_modules`, `dist`, `.env`, `.git` — prevents host `node_modules` from overwriting Docker `npm ci` results

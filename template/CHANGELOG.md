@@ -2,6 +2,16 @@
 
 All notable changes to this template will be documented here.
 
+## [1.18.0] - 2026-12-01
+
+### Added
+
+- **ESLint ab dem Scaffold (efa #143).** `backend/eslint.config.mjs` und `frontend/eslint.config.mjs` mit der Baseline der efa-one-Apps (`@eslint/js`, `typescript-eslint`, im Frontend `eslint-plugin-react-hooks`) und dem Pflicht-Block `no-restricted-syntax` gegen `toLocale*` auf Datumswerten. Neues Script `npm run lint` in beiden Paketen; der Schritt `npm run lint --if-present` im Build-Check prüft damit ab dem ersten Commit. Lockfiles unter `linux/amd64` neu erzeugt.
+
+### Security
+
+- **`/dev/token` nur bei ausdrücklich `ENVIRONMENT=development` (efa #402).** Vorher reichte jeder Wert außer `production`, also auch ein fehlender: Eine Instanz, deren `.env` kein `ENVIRONMENT` enthielt, stellte über `/dev/token` gültige Plattform-Tokens aus. `backend/src/index.ts` und der zweite Guard in `routes/dev.ts` verlangen jetzt `development` und zusätzlich `NODE_ENV` ungleich `production`; beide Dockerfiles setzen `NODE_ENV=production`, ein gebautes Image liefert `/dev/token` also nie, auch nicht mit einem alten `ENVIRONMENT=development` in der `.env` einer Bestandsinstanz. Das Frontend-nginx leitet `/dev/` nicht mehr ans Backend, sondern antwortet mit 404; lokal läuft `/dev/token` über den Vite-Proxy von `npm run dev`. `CLAUDE.md`, `docs/SECURITY.md`, `docs/OPERATIONS.md` und `docs/ARCHITECTURE.md` behaupteten, das Dockerfile setze `ENVIRONMENT=production`; das stimmte nicht und ist korrigiert.
+
 ## [1.17.1] - 2026-11-16
 
 ### Changed

@@ -16,6 +16,7 @@ const app = buildTestApp('/dev', devRouter);
 const keys = makeRsaKeypair();
 const ORIGINAL = {
   ENVIRONMENT: process.env.ENVIRONMENT,
+  NODE_ENV: process.env.NODE_ENV,
   JWT_PRIVATE_KEY: process.env.JWT_PRIVATE_KEY,
 };
 
@@ -25,7 +26,9 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  delete process.env.ENVIRONMENT;
+  // Die Route antwortet nur bei ausdrücklich ENVIRONMENT=development (efa #402).
+  process.env.ENVIRONMENT = 'development';
+  process.env.NODE_ENV = 'test';
   process.env.JWT_PRIVATE_KEY = keys.privateKeyB64;
 });
 
@@ -36,7 +39,7 @@ afterAll(() => {
   }
 });
 
-describe('GET /dev/token – Schutz in Produktion', () => {
+describe('GET /dev/token – nur bei ENVIRONMENT=development', () => {
   it('antwortet mit 404, wenn ENVIRONMENT=production gesetzt ist', async () => {
     // Arrange
     process.env.ENVIRONMENT = 'production';
@@ -47,6 +50,40 @@ describe('GET /dev/token – Schutz in Produktion', () => {
     // Assert
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'Not found' });
+  });
+
+  it('antwortet mit 404, wenn ENVIRONMENT fehlt (z. B. .env einer Instanz ohne den Wert)', async () => {
+    // Arrange
+    delete process.env.ENVIRONMENT;
+
+    // Act
+    const res = await request(app).get('/dev/token');
+
+    // Assert
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Not found' });
+  });
+
+  it('antwortet mit 404 bei jedem anderen Wert als development', async () => {
+    // Arrange
+    process.env.ENVIRONMENT = 'staging';
+
+    // Act
+    const res = await request(app).get('/dev/token');
+
+    // Assert
+    expect(res.status).toBe(404);
+  });
+
+  it('antwortet mit 404 im gebauten Image (NODE_ENV=production), auch bei ENVIRONMENT=development', async () => {
+    // Arrange – Bestandsinstanzen tragen ENVIRONMENT=development noch in der .env.
+    process.env.NODE_ENV = 'production';
+
+    // Act
+    const res = await request(app).get('/dev/token');
+
+    // Assert
+    expect(res.status).toBe(404);
   });
 });
 
