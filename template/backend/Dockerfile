@@ -41,7 +41,14 @@ ENV NODE_ENV=production
 
 # Non-root-Runtime-User. Build-Stage oben bleibt root (ephemer, unkritisch) —
 # hier zählt nur, dass der LAUFENDE Prozess kein root ist (Finding #2).
-RUN addgroup -S app && adduser -S app -G app
+# uid/gid fest auf 100/101, die Werte, die `adduser -S` bisher vergeben hat.
+# Seit busybox 1.37.0-r32 (01.12.2026) legt `apk upgrade` den Systembenutzer klogd
+# mit genau uid 100/gid 101 an; `adduser -S` vergäbe dann still 101/102, und
+# Volumes des bisherigen Benutzers wären nach dem Image-Update nicht mehr
+# beschreibbar (EACCES). Den Dienst gibt es im Container nicht, also weg damit.
+RUN if getent passwd klogd >/dev/null; then deluser klogd; fi \
+ && if getent group klogd >/dev/null; then delgroup klogd; fi \
+ && addgroup -S -g 101 app && adduser -S -u 100 -G app app
 
 COPY --from=builder /app/backend/package*.json ./
 # npm nach dem Prod-Install wieder entfernen: der Runtime-Prozess startet mit
