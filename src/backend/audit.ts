@@ -6,9 +6,9 @@
  * Never blocks the caller, never throws.
  *
  * Auth: service-to-service via X-Service-Auth-Key (SERVICE_AUTH_KEY env var) — wie
- * alle anderen template-core-Clients. Der app_session-Bearer (HS256) ist vom
- * Kernel NICHT verifizierbar (er erwartet RS256), daher trägt der Registry-Key
- * die Authentifizierung. Weil der Aufruf damit als "intern" gilt, kennt der
+ * alle anderen template-core-Clients. Ein Benutzer-Token geht nicht mit (seit 1.36;
+ * vorher optional als Bearer, den der Kernel nie las), der Service-Key trägt
+ * die Authentifizierung allein. Weil der Aufruf damit als "intern" gilt, kennt der
  * Kernel den Akteur nicht aus dem Token — die User-Identität MUSS im payload
  * mitkommen (`userId`, optional `userEmail`, `userName`).
  *
@@ -58,10 +58,22 @@ async function deliverAudit(url: string, headers: Record<string, string>, body: 
   auditDeliveryFailed(event, body, 'exhausted_retries');
 }
 
+/**
+ * Schreibt ein Audit-Event an den Kernel (fire-and-forget).
+ *
+ * @param event   Ereignis, z. B. `'user.role_changed'`.
+ * @param payload Kontext; `userId`, `userEmail`, `tenant`, `mode` landen auf Top-Level.
+ * @param _token  **@deprecated seit 1.36, wird ignoriert.** Bis 1.35 ging der Wert als
+ *                `Authorization: Bearer` an den Kernel. Der Kernel authentifiziert
+ *                Audit-Events nur über den Service-Key und las ihn nie; übergeben wurde
+ *                meist das `app_session`-Cookie, das so unnötig das Haus verließ. Den
+ *                Parameter beim nächsten Anfassen der Aufrufstelle weglassen.
+ */
 export function logAudit(
   event: string,
   payload: Record<string, unknown>,
-  token?: string,
+  /** @deprecated seit 1.36, wird ignoriert – Audit läuft über den Service-Key. */
+  _token?: string,
 ): void {
   const url = process.env.AUDIT_URL;
   if (!url) return;
@@ -85,9 +97,6 @@ export function logAudit(
   const registryKey = process.env.SERVICE_AUTH_KEY;
   if (registryKey) {
     headers['X-Service-Auth-Key'] = registryKey;
-  }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
   }
 
   // Fire-and-forget aus Sicht des Aufrufers: Retry-Zustellung läuft im Hintergrund.

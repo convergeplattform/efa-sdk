@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.18.0
+efa-app-template-version: 1.19.0
 
 ## What this is
 
@@ -355,20 +355,33 @@ mitschickt (nur bei eigenem `APP_SESSION_COOKIE_NAME`; das generische `app_sessi
 einer anderen App gehören); bis dahin gewinnt das neue (längerer Pfad, kommt zuerst). Für das Frontend ändert sich nichts, solange alle
 API-Aufrufe über den Gateway-Präfix laufen (`setApiBase('/apps/<key>')` in `useConvergeAuth`).
 
-**Service-Aufrufe eingrenzen (efa #287).** Der Aufrufer eines S2S-Requests steht nach
-`requireRegistryKey` bzw. den `requireInternalOr*`-Guards in `req.callerService`. Interne
-Routen auf die Apps beschränken, die sie fachlich brauchen:
+**Service-Aufrufe: `allowedCallers` ist Pflicht (efa #287, #402, `@efa-one/sdk` 1.36).**
+Jeder Guard, der Service-Aufrufe zulässt (`requireRegistryKey`, `requireInternalOrAuth`,
+`requireInternalOrAdminOrPermission`), nennt die Service-Keys, die ihn aufrufen dürfen. Der
+Aufrufer steht danach in `req.callerService`. Nur Apps eintragen, die die Route fachlich
+brauchen:
 
 ```ts
-router.use(requireRegistryKey({ allowedCallers: ['converge_chat', 'converge_kernel'] }));
+import { ANY_SERVICE, KERNEL_CALLER } from '@efa-one/sdk/backend/auth';
+
+router.use(requireRegistryKey({ allowedCallers: ['converge_chat', KERNEL_CALLER] }));
 router.get('/', requireInternalOrAdminOrPermission({ allowedCallers: ['converge_chat'] }, 'myapp.read'), handler);
+router.get('/public-info', requireInternalOrAuth({ allowedCallers: ANY_SERVICE }), handler); // selten
 ```
 
-Ein Service außerhalb der Liste bekommt bei `requireRegistryKey` 403; bei den
-`requireInternalOr*`-Guards fällt er auf den Benutzer-Weg zurück (Sitzung + Permission).
-`converge_kernel` ist der Aufrufer bei MCP-Werkzeugen des Kernel-Agenten. Das
-Provenance-Token ist höchstens 60 s alt und gilt je App genau einmal (`jti`); mehrere
-Guards im selben Request sehen es trotzdem.
+- Ein Service außerhalb der Liste bekommt bei `requireRegistryKey` 403; bei den
+  `requireInternalOr*`-Guards fällt er auf den Benutzer-Weg zurück (Sitzung + Permission).
+- `ANY_SERVICE` lässt jeden über den Gateway authentifizierten Service zu. Nur für Routen,
+  die wirklich allen Apps offenstehen; im Zweifel die Liste.
+- Aufrufer: `converge_kernel` (`KERNEL_CALLER`) bei MCP-Werkzeugen des Kernel-Agenten und
+  Abfragen des Kernels, `converge_chat` bei Werkzeugen, die der Agent in efa chat ausführt,
+  sonst der Service-Key der aufrufenden App. `converge_access`/`converge_registry`/
+  `converge_audit` sind Kernel-Ziele, nie Aufrufer.
+- Ohne `allowedCallers` wirft der Guard beim Aufbau der Route (App startet nicht). Direkt als
+  Middleware eingehängt (`router.use(requireRegistryKey)`, auch mit `as any`) antwortet er
+  auf jeden Request 500 `allowed_callers_required` — Express' Typen fangen diese Form nicht.
+- Das Provenance-Token ist höchstens 60 s alt, muss eine `jti` tragen (Kernel ≥ v1.1.0) und
+  gilt je App genau einmal; mehrere Guards im selben Request sehen es trotzdem.
 
 **`APP_SESSION_SECRET` (efa #290)** braucht mindestens 32 Byte. Fehlt es oder ist es ein
 Platzhalter, startet die App in Produktion nicht (`createExchangeRouter` wirft; außerhalb
@@ -639,7 +652,7 @@ Never await them on the critical path. Never skip them.
 | Create / update / delete any entity | `reportEvent('entity.verb', { id, ...context }, req.user?.convergeId)` | After successful DB write |
 | User-facing action (export, submit, approve, reject) | `reportActivity('verb', 'entity', req.user?.convergeId)` | After action completes |
 | Measured operation (batch, file processing, sync) | `reportMetric('name_ms', elapsed, { ...dims })` | After operation |
-| Permission-relevant / compliance event | `logAudit('entity.verb', { targetId, ...context }, req.cookies?.app_session)` | After action |
+| Permission-relevant / compliance event | `logAudit('entity.verb', { targetId, userId: req.user?.convergeId, ...context })` | After action |
 | Errors with business context | `reportLog('error', 'message', { ...context })` | In catch block |
 
 **Event naming:** `noun.verb` lowercase — e.g. `order.created`, `export.started`, `approval.rejected`.
@@ -660,6 +673,10 @@ reportEvent('item.created', { itemId: result.id }, req.user?.convergeId);
 
 // After a user-triggered export:
 reportActivity('export', 'items', req.user?.convergeId);
+
+// After a permission-relevant action (role change, access grant). No token argument:
+// audit authenticates with the service key, the acting user goes into the payload.
+logAudit('user.role_changed', { targetId: userId, newRole: 'admin', userId: req.user?.convergeId });
 ```
 
 Both clients are fire-and-forget. If `REPORTING_URL` / `AUDIT_URL` is not set, calls are silent no-ops — no try/catch needed around them.

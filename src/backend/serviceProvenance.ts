@@ -18,6 +18,15 @@
  *  - **Einmaligkeit** (`jti`): ein Token gilt in dieser App genau einmal. Ein
  *    mitgeschnittenes Token lässt sich im 60-s-Fenster nicht ein zweites Mal
  *    verwenden.
+ *
+ * Seit 1.36 (efa #402, Punkte 2 und 3) ist beides Pflicht:
+ *
+ *  - **`allowedCallers`** muss jeder Guard ausdrücklich angeben, als Liste von
+ *    Service-Keys oder als `ANY_SERVICE` („jeder authentifizierte Service“).
+ *    Ohne Angabe lehnt der Guard ab bzw. wirft schon beim Aufbau der Route.
+ *  - **`jti`**: Tokens ohne `jti` sind ungültig. Der Kernel-Gateway mintet sie
+ *    seit efa_kernel#106 (Kernel v1.1.0); ältere Kernel werden nicht mehr
+ *    unterstützt.
  */
 import type { Request } from 'express';
 import jwt from 'jsonwebtoken';
@@ -50,15 +59,34 @@ export const SERVICE_KEY_RE = /^[a-z][a-z0-9_]{1,63}$/;
  */
 export const PROVENANCE_REPLAY_CACHE_MAX = 20_000;
 
+/**
+ * Ausdrücklicher Wert für `allowedCallers`: jeder über den Gateway
+ * authentifizierte Service darf die Route aufrufen. Nur für Routen, die
+ * wirklich allen Apps offenstehen (z. B. die KI-Schnittstellen von efa-ai).
+ * Im Zweifel eine Liste angeben.
+ */
+export const ANY_SERVICE = '*';
+
+/**
+ * Service-Key, den Aufrufe aus dem Kernel tragen: MCP-Werkzeuge, die der
+ * Kernel-Agent ausführt, Abfragen des Kernels (Verbrauch, Herausgabe des
+ * KI-Protokolls) und der Sitzungs-Tausch des Gateways. Die Kernel-Aliase
+ * `converge_access`, `converge_registry` und `converge_audit` sind nur Ziele,
+ * nie Aufrufer.
+ */
+export const KERNEL_CALLER = 'converge_kernel';
+
 export interface ProvenanceGuardOptions {
   /**
-   * Service-Keys, die diese Route aufrufen dürfen (`sub` des Provenance-Tokens).
-   * Ohne Angabe: jeder authentifizierte Service (Verhalten bis 1.22).
+   * Pflicht seit 1.36. Service-Keys, die diese Route aufrufen dürfen (`sub` des
+   * Provenance-Tokens), oder `ANY_SERVICE` für jeden authentifizierten Service.
    *
-   * Kernel-Aufrufe tragen `converge_kernel` — u. a. MCP-Werkzeuge, die der
-   * Kernel-Agent ausführt (`/api/mcp/execute`), und der Gateway-Sitzungs-Tausch.
+   * Kernel-Aufrufe tragen `converge_kernel` (`KERNEL_CALLER`) — u. a.
+   * MCP-Werkzeuge, die der Kernel-Agent ausführt (`/api/mcp/execute`), und der
+   * Gateway-Sitzungs-Tausch. Werkzeuge, die der Agent in efa chat ausführt,
+   * tragen `converge_chat`.
    */
-  allowedCallers?: readonly string[];
+  allowedCallers: readonly string[] | typeof ANY_SERVICE;
 }
 
 export type ProvenanceResult =
@@ -70,7 +98,9 @@ export type ProvenanceResult =
   /** Dieselbe `jti` kam schon einmal an. */
   | { ok: false; reason: 'replayed' }
   /** Gültig, aber der Aufrufer steht nicht in `allowedCallers`. */
-  | { ok: false; reason: 'caller_not_allowed'; caller: string };
+  | { ok: false; reason: 'caller_not_allowed'; caller: string }
+  /** Programmierfehler: kein gültiges `allowedCallers` übergeben (seit 1.36 Pflicht). */
+  | { ok: false; reason: 'misconfigured' };
 
 let decodedKey: { b64: string; pem: string } | null = null;
 
@@ -94,6 +124,7 @@ const usedJtis = new Map<string, number>();
 const SWEEP_INTERVAL_MS = 5_000;
 let lastSweep = 0;
 let capacityWarned = false;
+let missingJtiWarned = false;
 let replayCacheMax = PROVENANCE_REPLAY_CACHE_MAX;
 
 function consumeJti(jti: string, expSec: number): boolean {
@@ -130,6 +161,7 @@ function consumeJti(jti: string, expSec: number): boolean {
 /** Nur für Tests. `max` setzt die Obergrenze (Vorgabe `PROVENANCE_REPLAY_CACHE_MAX`). */
 export function resetProvenanceReplayCache(max: number = PROVENANCE_REPLAY_CACHE_MAX): void {
   usedJtis.clear();
+  missingJtiWarned = false;
   lastSweep = 0;
   capacityWarned = false;
   replayCacheMax = max;
@@ -141,6 +173,17 @@ export function provenanceReplayCacheSize(): number {
 }
 
 // ─── Prüfung ─────────────────────────────────────────────────────────────────
+
+/** Einmal je Prozess: hilft bei der Diagnose eines zu alten Kernels. */
+function warnMissingJtiOnce(caller: unknown): void {
+  if (missingJtiWarned) return;
+  missingJtiWarned = true;
+  console.warn(JSON.stringify({
+    level: 'warn',
+    msg: 'Provenance-Token ohne jti abgelehnt – Kernel älter als v1.1.0 (efa_kernel#106)?',
+    caller: typeof caller === 'string' && SERVICE_KEY_RE.test(caller) ? caller : null,
+  }));
+}
 
 /**
  * Ergebnis der ersten Prüfung im selben Request. Mehrere Guards hintereinander
@@ -181,15 +224,17 @@ function verifyToken(req: Request): ProvenanceResult {
   const caller = payload.sub;
   if (typeof caller !== 'string' || !SERVICE_KEY_RE.test(caller)) return { ok: false, reason: 'invalid' };
 
-  // Einmaligkeit nur, wenn der Kernel eine jti mitgibt (seit efa_kernel#106).
-  // Ein älterer Kernel mintet keine — dessen Tokens bleiben im 60-s-Fenster
-  // wiederverwendbar wie bis SDK 1.22, statt jeden S2S-Aufruf zu brechen.
-  if (payload.jti !== undefined) {
-    if (typeof payload.jti !== 'string' || !payload.jti || typeof payload.exp !== 'number') {
-      return { ok: false, reason: 'invalid' };
-    }
-    if (!consumeJti(payload.jti, payload.exp)) return { ok: false, reason: 'replayed' };
+  // Einmaligkeit ist Pflicht (seit 1.36): der Kernel mintet jede Provenance mit
+  // `jti` seit efa_kernel#106 (v1.1.0). Ein Token ohne ließe sich im 60-s-Fenster
+  // beliebig oft wiederverwenden.
+  if (payload.jti === undefined) {
+    warnMissingJtiOnce(caller);
+    return { ok: false, reason: 'invalid' };
   }
+  if (typeof payload.jti !== 'string' || !payload.jti || typeof payload.exp !== 'number') {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (!consumeJti(payload.jti, payload.exp)) return { ok: false, reason: 'replayed' };
 
   verifiedInRequest.set(req, { token, caller });
   return { ok: true, caller };
@@ -200,10 +245,16 @@ function verifyToken(req: Request): ProvenanceResult {
  * der Aufrufer in `req.callerService`. Rein lesend bis auf den Replay-Eintrag; schreibt keine
  * Antwort.
  */
-export function verifyServiceProvenance(req: Request, options: ProvenanceGuardOptions = {}): ProvenanceResult {
+export function verifyServiceProvenance(req: Request, options: ProvenanceGuardOptions): ProvenanceResult {
+  const allowed = (options as Partial<ProvenanceGuardOptions> | undefined)?.allowedCallers;
+  if (allowed !== ANY_SERVICE && !Array.isArray(allowed)) {
+    // Fail-closed: ohne Liste kein Service-Aufruf, auch nicht mit gültigem Token.
+    delete (req as Request & { callerService?: string }).callerService;
+    return { ok: false, reason: 'misconfigured' };
+  }
   const result = verifyToken(req);
   if (!result.ok) return result;
-  if (options.allowedCallers && !options.allowedCallers.includes(result.caller)) {
+  if (allowed !== ANY_SERVICE && !allowed.includes(result.caller)) {
     // Ein früherer Guard ohne Liste kann es im selben Request schon gesetzt haben.
     delete (req as Request & { callerService?: string }).callerService;
     return { ok: false, reason: 'caller_not_allowed', caller: result.caller };
@@ -216,12 +267,19 @@ export function verifyServiceProvenance(req: Request, options: ProvenanceGuardOp
 }
 
 /**
- * Wirft bei einer offensichtlich falschen Allowlist schon beim Aufbau der
+ * Wirft bei fehlender oder offensichtlich falscher Allowlist schon beim Aufbau der
  * Routen statt erst beim ersten Request.
  */
-export function assertProvenanceOptions(options: ProvenanceGuardOptions): void {
-  const callers = options.allowedCallers;
-  if (callers === undefined) return;
+export function assertProvenanceOptions(options: ProvenanceGuardOptions, guardName = 'Provenance-Guard'): void {
+  const callers = (options as Partial<ProvenanceGuardOptions> | undefined)?.allowedCallers;
+  if (callers === undefined) {
+    throw new Error(
+      `${guardName}: allowedCallers fehlt (Pflicht seit @efa-one/sdk 1.36). ` +
+      `Erlaubte Service-Keys angeben, z. B. { allowedCallers: ['converge_chat'] }, ` +
+      `oder { allowedCallers: ANY_SERVICE } für jeden authentifizierten Service.`,
+    );
+  }
+  if (callers === ANY_SERVICE) return;
   if (!Array.isArray(callers) || callers.length === 0) {
     throw new Error('allowedCallers: mindestens ein Service-Key angeben (leere Liste sperrt jeden Aufrufer)');
   }

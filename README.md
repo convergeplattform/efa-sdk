@@ -294,6 +294,58 @@ Excel export for such data. No backend or kernel change.
   scrollbar sits above the table and scrolls in sync with the bottom one. Not on
   mobile. The border moved to an outer wrapper.
 
+**1.36.0 — `allowedCallers` and `jti` are mandatory (breaking, efa #402).** Needs
+**Kernel ≥ v1.1.0** (efaware/efa_kernel#106 mints every provenance token with a `jti`;
+contained in v1.1.0-rc.6 and later). No frontend change.
+- Every guard that accepts service calls must name its callers. `ProvenanceGuardOptions.allowedCallers`
+  is required: a list of service keys, or `ANY_SERVICE` for „every service authenticated by the
+  gateway“. New exports `ANY_SERVICE` (`'*'`) and `KERNEL_CALLER` (`'converge_kernel'`).
+- `requireRegistryKey(options)` / `requireInternalOrAuth(options)` only exist as factories.
+  Without `allowedCallers` they throw at route setup. Mounted bare as middleware
+  (`router.use(requireRegistryKey)`, typically with `as any`) they answer **500**
+  `{ code: 'allowed_callers_required' }` on every request and log the mistake once.
+  Express' types accept the bare form (as an error handler `(err: any, …)`), so this one is
+  only caught at runtime — the smoke test of the first internal call shows it.
+- `requireInternalOrAdminOrPermission(options, ...keys)`: options first and mandatory. The
+  old form with permission keys only is a type error and throws at route setup.
+- `verifyServiceProvenance(req, options)`: `options` is required; without a valid allowlist it
+  returns `{ ok: false, reason: 'misconfigured' }` for every request.
+- Provenance tokens without `jti` are rejected (401 on `requireRegistryKey`; the
+  `requireInternalOr*` guards fall back to the user path). The first one is logged once per
+  process with a hint to an outdated kernel.
+- `logAudit(event, payload, token?)`: the `token` argument is `@deprecated` and ignored. Until
+  1.35 it went to the kernel as `Authorization: Bearer`; the kernel authenticates audit events
+  by the service key only and never read it, so the usual `req.cookies?.app_session` just
+  left the app for nothing. Put the acting user into the payload as `userId`.
+
+*Migration per app* (backend only):
+1. Kernel of every target instance ≥ v1.1.0. Then `npm install @efa-one/sdk@^1.36.0` in
+   `backend/`, lockfile under `linux/amd64`.
+2. Find every guard: `grep -rnE "requireRegistryKey|requireInternalOr|verifyServiceProvenance" backend/src`.
+3. Decide per route who calls it (look at the callers' `serviceClient.call('<your_key>', …)`):
+   ```ts
+   import { ANY_SERVICE, KERNEL_CALLER } from '@efa-one/sdk/backend/auth';
+
+   // before                                         // after
+   router.use(requireRegistryKey);                   router.use(requireRegistryKey({ allowedCallers: ['converge_chat'] }));
+   router.use(requireRegistryKey as any);            router.use(requireRegistryKey({ allowedCallers: ANY_SERVICE }) as any); // open to all apps on purpose
+   router.post('/x', requireRegistryKey, h);         router.post('/x', requireRegistryKey({ allowedCallers: [KERNEL_CALLER] }), h);
+   requireInternalOrAuth                             requireInternalOrAuth({ allowedCallers: ['converge_chat'] })
+   requireInternalOrAdminOrPermission('app.read')    requireInternalOrAdminOrPermission({ allowedCallers: ['converge_chat'] }, 'app.read')
+   ```
+   Callers: `converge_kernel` for MCP tools run by the kernel agent and for kernel queries
+   (usage, AI-log export); `converge_chat` for tools the efa chat agent runs; otherwise the
+   calling app's service key. `converge_access`/`converge_registry`/`converge_audit` are kernel
+   targets, never callers. `ANY_SERVICE` only where every app may call on purpose.
+4. App wrappers that re-export or wrap the guards (`middleware/auth.ts`) take the options
+   and pass them through, e.g.
+   `export const requireInternalOrAdminOrPermission = (o: ProvenanceGuardOptions, ...keys: string[]) => sdk(o, ...keys, PLATFORM_ADMIN_PERMISSION)`.
+5. Test mocks of `middleware/auth` mock the factory and the constants:
+   `requireRegistryKey: () => (_q, _s, next) => next(), ANY_SERVICE: '*', KERNEL_CALLER: 'converge_kernel'`.
+6. Drop the third argument of `logAudit(…, req.cookies?.app_session)`; add `userId: req.user?.convergeId` to the payload.
+7. `tsc --noEmit`, unit tests, then start the container: a forgotten bare guard throws at
+   start or answers 500 on the first internal call. Check one real S2S call over the gateway.
+
 **1.35.0 — phones and tablets.** No kernel or backend change, no new dependency. Only
 `max-sm:`, `h-dvh` and an arbitrary media variant, so it works in apps with Tailwind 3.4 and 4.
 - Text fields (`Input`, `Textarea`, `Select`, `SearchInput`, `SecretInput`, `Combobox`) use 16 px on touch
@@ -415,7 +467,7 @@ Excel export for such data. No backend or kernel change.
 - `Switch`/`SwitchControl` for on/off values (checkboxes only for row selection and
   confirmations).
 
-**Next minor (planned 1.23.0, not yet released) — exchange, cookie and S2S hardening.**
+**1.23.0 in detail — exchange, cookie and S2S hardening.**
 Needs a kernel with efaware/efa_kernel#106 and #107 first (gateway exchange token
 `gw: 'app'`, provenance `jti`, cookie filter). Then:
 
@@ -431,10 +483,10 @@ Needs a kernel with efaware/efa_kernel#106 and #107 first (gateway exchange toke
   the exchange deletes a legacy cookie on `/`; the generic `app_session` is left alone,
   it may belong to another app.
 - `requireRegistryKey({ allowedCallers })`, `requireInternalOrAuth({ allowedCallers })`,
-  `requireInternalOrAdminOrPermission({ allowedCallers }, ...keys)`; the plain forms keep
-  working. `req.callerService` carries the verified caller. Provenance tokens older than
-  60 s are rejected, each `jti` is accepted once per app (in-memory, bounded); tokens
-  without `jti` (older kernel) still pass.
+  `requireInternalOrAdminOrPermission({ allowedCallers }, ...keys)`; the plain forms kept
+  working until 1.35 (since 1.36 `allowedCallers` is mandatory). `req.callerService` carries
+  the verified caller. Provenance tokens older than 60 s are rejected, each `jti` is accepted
+  once per app (in-memory, bounded); tokens without `jti` (older kernel) passed until 1.35.
 - `APP_SESSION_SECRET`: missing or placeholder → `createExchangeRouter` throws at startup
   in production (outside production it logs, so test suites that build the router before
   setting env keep working); shorter than 32 bytes → warning, start abort with
