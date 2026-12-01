@@ -14,7 +14,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@efa-one/sdk": "^1.35.0",
+    "@efa-one/sdk": "^2.0.0",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "express": "^4.22.3",
