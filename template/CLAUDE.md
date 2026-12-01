@@ -355,7 +355,7 @@ mitschickt (nur bei eigenem `APP_SESSION_COOKIE_NAME`; das generische `app_sessi
 einer anderen App gehören); bis dahin gewinnt das neue (längerer Pfad, kommt zuerst). Für das Frontend ändert sich nichts, solange alle
 API-Aufrufe über den Gateway-Präfix laufen (`setApiBase('/apps/<key>')` in `useConvergeAuth`).
 
-**Service-Aufrufe: `allowedCallers` ist Pflicht (efa #287, #402, `@efa-one/sdk` 1.36).**
+**Service-Aufrufe: `allowedCallers` ist Pflicht (efa #287, #402, `@efa-one/sdk` 2.0).**
 Jeder Guard, der Service-Aufrufe zulässt (`requireRegistryKey`, `requireInternalOrAuth`,
 `requireInternalOrAdminOrPermission`), nennt die Service-Keys, die ihn aufrufen dürfen. Der
 Aufrufer steht danach in `req.callerService`. Nur Apps eintragen, die die Route fachlich

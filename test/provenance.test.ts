@@ -22,7 +22,7 @@ import {
 } from '../src/backend/serviceProvenance';
 
 // efa #287: Provenance-Guards prüfen seit 1.23 Aufrufer, Alter und Einmaligkeit.
-// efa #402 (1.36): allowedCallers ist Pflicht, Tokens ohne jti sind ungültig.
+// efa #402 (2.0): allowedCallers ist Pflicht, Tokens ohne jti sind ungültig.
 
 const ANY = { allowedCallers: ANY_SERVICE } as const;
 
@@ -392,7 +392,7 @@ describe('requireInternalOrAdminOrPermission', () => {
   });
 
   it('throws at setup time for the old form with permission keys only', () => {
-    // @ts-expect-error -- seit 1.36 stehen die Optionen immer an erster Stelle
+    // @ts-expect-error -- seit 2.0 stehen die Optionen immer an erster Stelle
     expect(() => requireInternalOrAdminOrPermission('myapp.read', 'myapp.write')).toThrow(/erstes Argument muss \{ allowedCallers \}/);
     expect(() => requireInternalOrAdminOrPermission({} as never, 'myapp.read')).toThrow(/allowedCallers fehlt/);
   });

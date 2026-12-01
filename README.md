@@ -193,7 +193,10 @@ run under it. Dependabot is configured to never propose a TypeScript major.
 
 ## Versioning
 
-SemVer. Consuming apps pull new versions with `npm update @efa-one/sdk`.
+SemVer. Consuming apps pull new versions with `npm update @efa-one/sdk`. A major (2.0.0)
+is never picked up by `^1.x` and not by the Dependabot group `minor-and-patch`: each app moves
+to it on purpose (`npm install @efa-one/sdk@^2.0.0`) together with the migration steps of that
+major.
 
 **Kernel compatibility — 1.17.0 needs an up-to-date kernel.** Since 1.17.0 the
 `app_session` cookie is bound to the kernel session and `requireAuth` checks it
@@ -294,9 +297,13 @@ Excel export for such data. No backend or kernel change.
   scrollbar sits above the table and scrolls in sync with the bottom one. Not on
   mobile. The border moved to an outer wrapper.
 
-**1.36.0 — `allowedCallers` and `jti` are mandatory (breaking, efa #402).** Needs
+**2.0.0 — `allowedCallers` and `jti` are mandatory (major, breaking, efa #402).** Needs
 **Kernel ≥ v1.1.0** (efaware/efa_kernel#106 mints every provenance token with a `jti`;
-contained in v1.1.0-rc.6 and later). No frontend change.
+contained in v1.1.0-rc.6 and later, so also in v1.1.1). No frontend change, no other API
+change against 1.35.0. **Apps must move to `^2.0.0` explicitly** — `^1.35.0` and Dependabot's
+`minor-and-patch` group (auto-merge) never pick it up. In the efaware apps Dependabot offers it
+after 14 days in the `majors` group PR, which is never auto-merged; merge it only together with
+the guard migration below. The frontend needs no change and may stay on 1.x.
 - Every guard that accepts service calls must name its callers. `ProvenanceGuardOptions.allowedCallers`
   is required: a list of service keys, or `ANY_SERVICE` for „every service authenticated by the
   gateway“. New exports `ANY_SERVICE` (`'*'`) and `KERNEL_CALLER` (`'converge_kernel'`).
@@ -319,7 +326,7 @@ contained in v1.1.0-rc.6 and later). No frontend change.
   left the app for nothing. Put the acting user into the payload as `userId`.
 
 *Migration per app* (backend only):
-1. Kernel of every target instance ≥ v1.1.0. Then `npm install @efa-one/sdk@^1.36.0` in
+1. Kernel of every target instance ≥ v1.1.0. Then `npm install @efa-one/sdk@^2.0.0` in
    `backend/`, lockfile under `linux/amd64`.
 2. Find every guard: `grep -rnE "requireRegistryKey|requireInternalOr|verifyServiceProvenance" backend/src`.
 3. Decide per route who calls it (look at the callers' `serviceClient.call('<your_key>', …)`):
@@ -485,7 +492,7 @@ Needs a kernel with efaware/efa_kernel#106 and #107 first (gateway exchange toke
   it may belong to another app.
 - `requireRegistryKey({ allowedCallers })`, `requireInternalOrAuth({ allowedCallers })`,
   `requireInternalOrAdminOrPermission({ allowedCallers }, ...keys)`; the plain forms kept
-  working until 1.35 (since 1.36 `allowedCallers` is mandatory). `req.callerService` carries
+  working until 1.35 (since 2.0 `allowedCallers` is mandatory). `req.callerService` carries
   the verified caller. Provenance tokens older than 60 s are rejected, each `jti` is accepted
   once per app (in-memory, bounded); tokens without `jti` (older kernel) passed until 1.35.
 - `APP_SESSION_SECRET`: missing or placeholder → `createExchangeRouter` throws at startup

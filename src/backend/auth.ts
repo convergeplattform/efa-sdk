@@ -454,7 +454,7 @@ function rejectMisconfigured(guardName: string, res: Response): void {
     misconfiguredLogged.add(guardName);
     console.error(JSON.stringify({
       level: 'error',
-      msg: `${guardName} ohne allowedCallers eingehängt – jeder Request wird abgelehnt (Pflicht seit @efa-one/sdk 1.36)`,
+      msg: `${guardName} ohne allowedCallers eingehängt – jeder Request wird abgelehnt (Pflicht seit @efa-one/sdk 2.0)`,
       fix: `${guardName}({ allowedCallers: ['<service_key>'] }) bzw. { allowedCallers: ANY_SERVICE }`,
     }));
   }
@@ -519,7 +519,7 @@ function buildGuard(
  * Gateway-Provenance-Token (`X-Service-Token`) für diesen Service passieren;
  * der Aufrufer steht danach in `req.callerService`.
  *
- * `allowedCallers` ist Pflicht (seit 1.36):
+ * `allowedCallers` ist Pflicht (seit 2.0):
  *   router.use(requireRegistryKey({ allowedCallers: ['converge_chat'] })); // nur diese
  *   router.use(requireRegistryKey({ allowedCallers: ANY_SERVICE }));       // jeder Service
  *
@@ -553,7 +553,7 @@ export function requireInternalOrAuth(options: ProvenanceGuardOptions): Guard {
  *
  *   requireInternalOrAdminOrPermission({ allowedCallers: ['converge_chat'] }, 'myapp.read')
  *
- * Die Optionen sind seit 1.36 Pflicht und stehen immer an erster Stelle; die
+ * Die Optionen sind seit 2.0 Pflicht und stehen immer an erster Stelle; die
  * Form nur mit Permission-Keys wirft beim Aufbau der Route.
  */
 export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptions, ...permissionKeys: string[]): Guard {
@@ -564,7 +564,7 @@ export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptio
   }
   if (typeof options !== 'object' || options === null) {
     throw new Error(
-      'requireInternalOrAdminOrPermission: erstes Argument muss { allowedCallers } sein (Pflicht seit @efa-one/sdk 1.36), ' +
+      'requireInternalOrAdminOrPermission: erstes Argument muss { allowedCallers } sein (Pflicht seit @efa-one/sdk 2.0), ' +
       'z. B. requireInternalOrAdminOrPermission({ allowedCallers: [\'converge_chat\'] }, \'myapp.read\')',
     );
   }

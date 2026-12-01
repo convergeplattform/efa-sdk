@@ -6,7 +6,7 @@
  * Never blocks the caller, never throws.
  *
  * Auth: service-to-service via X-Service-Auth-Key (SERVICE_AUTH_KEY env var) — wie
- * alle anderen template-core-Clients. Ein Benutzer-Token geht nicht mit (seit 1.36;
+ * alle anderen template-core-Clients. Ein Benutzer-Token geht nicht mit (seit 2.0;
  * vorher optional als Bearer, den der Kernel nie las), der Service-Key trägt
  * die Authentifizierung allein. Weil der Aufruf damit als "intern" gilt, kennt der
  * Kernel den Akteur nicht aus dem Token — die User-Identität MUSS im payload
@@ -63,7 +63,7 @@ async function deliverAudit(url: string, headers: Record<string, string>, body: 
  *
  * @param event   Ereignis, z. B. `'user.role_changed'`.
  * @param payload Kontext; `userId`, `userEmail`, `tenant`, `mode` landen auf Top-Level.
- * @param _token  **@deprecated seit 1.36, wird ignoriert.** Bis 1.35 ging der Wert als
+ * @param _token  **@deprecated seit 2.0, wird ignoriert.** Bis 1.35 ging der Wert als
  *                `Authorization: Bearer` an den Kernel. Der Kernel authentifiziert
  *                Audit-Events nur über den Service-Key und las ihn nie; übergeben wurde
  *                meist das `app_session`-Cookie, das so unnötig das Haus verließ. Den
@@ -72,7 +72,7 @@ async function deliverAudit(url: string, headers: Record<string, string>, body: 
 export function logAudit(
   event: string,
   payload: Record<string, unknown>,
-  /** @deprecated seit 1.36, wird ignoriert – Audit läuft über den Service-Key. */
+  /** @deprecated seit 2.0, wird ignoriert – Audit läuft über den Service-Key. */
   _token?: string,
 ): void {
   const url = process.env.AUDIT_URL;

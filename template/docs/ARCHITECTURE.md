@@ -371,7 +371,7 @@ logAudit('user.role_changed', { targetId: userId, newRole: 'admin', userId: req.
 reportLog('error', 'Export failed', { itemCount: count, reason: err.message });
 ```
 
-`logAudit` authenticates with the service key only; the acting user goes into the payload as `userId` (the platform id, `req.user?.convergeId`). Its old trailing `token` argument is deprecated since `@efa-one/sdk` 1.36 and ignored — never pass the session cookie. `reportEvent`/`reportActivity` take a plain `userId` string, resolved live by the kernel — never pass a cookie or JWT there either.
+`logAudit` authenticates with the service key only; the acting user goes into the payload as `userId` (the platform id, `req.user?.convergeId`). Its old trailing `token` argument is deprecated since `@efa-one/sdk` 2.0 and ignored — never pass the session cookie. `reportEvent`/`reportActivity` take a plain `userId` string, resolved live by the kernel — never pass a cookie or JWT there either.
 
 ### Reporting-DB
 

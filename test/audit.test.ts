@@ -32,7 +32,7 @@ describe('logAudit', () => {
     }));
   });
 
-  it('ignores the deprecated token argument: the session cookie never leaves the app (1.36)', () => {
+  it('ignores the deprecated token argument: the session cookie never leaves the app (2.0)', () => {
     logAudit('item.deleted', { targetId: 't1' }, 'app-session-cookie-value');
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers['Authorization']).toBeUndefined();

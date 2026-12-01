@@ -19,7 +19,7 @@
  *    mitgeschnittenes Token lässt sich im 60-s-Fenster nicht ein zweites Mal
  *    verwenden.
  *
- * Seit 1.36 (efa #402, Punkte 2 und 3) ist beides Pflicht:
+ * Seit 2.0 (efa #402, Punkte 2 und 3) ist beides Pflicht:
  *
  *  - **`allowedCallers`** muss jeder Guard ausdrücklich angeben, als Liste von
  *    Service-Keys oder als `ANY_SERVICE` („jeder authentifizierte Service“).
@@ -78,7 +78,7 @@ export const KERNEL_CALLER = 'converge_kernel' as const;
 
 export interface ProvenanceGuardOptions {
   /**
-   * Pflicht seit 1.36. Service-Keys, die diese Route aufrufen dürfen (`sub` des
+   * Pflicht seit 2.0. Service-Keys, die diese Route aufrufen dürfen (`sub` des
    * Provenance-Tokens), oder `ANY_SERVICE` für jeden authentifizierten Service.
    *
    * Kernel-Aufrufe tragen `converge_kernel` (`KERNEL_CALLER`) — u. a.
@@ -99,7 +99,7 @@ export type ProvenanceResult =
   | { ok: false; reason: 'replayed' }
   /** Gültig, aber der Aufrufer steht nicht in `allowedCallers`. */
   | { ok: false; reason: 'caller_not_allowed'; caller: string }
-  /** Programmierfehler: kein gültiges `allowedCallers` übergeben (seit 1.36 Pflicht). */
+  /** Programmierfehler: kein gültiges `allowedCallers` übergeben (seit 2.0 Pflicht). */
   | { ok: false; reason: 'misconfigured' };
 
 let decodedKey: { b64: string; pem: string } | null = null;
@@ -224,7 +224,7 @@ function verifyToken(req: Request): ProvenanceResult {
   const caller = payload.sub;
   if (typeof caller !== 'string' || !SERVICE_KEY_RE.test(caller)) return { ok: false, reason: 'invalid' };
 
-  // Einmaligkeit ist Pflicht (seit 1.36): der Kernel mintet jede Provenance mit
+  // Einmaligkeit ist Pflicht (seit 2.0): der Kernel mintet jede Provenance mit
   // `jti` seit efa_kernel#106 (v1.1.0). Ein Token ohne ließe sich im 60-s-Fenster
   // beliebig oft wiederverwenden.
   if (payload.jti === undefined) {
@@ -274,7 +274,7 @@ export function assertProvenanceOptions(options: ProvenanceGuardOptions, guardNa
   const callers = (options as Partial<ProvenanceGuardOptions> | undefined)?.allowedCallers;
   if (callers === undefined) {
     throw new Error(
-      `${guardName}: allowedCallers fehlt (Pflicht seit @efa-one/sdk 1.36). ` +
+      `${guardName}: allowedCallers fehlt (Pflicht seit @efa-one/sdk 2.0). ` +
       `Erlaubte Service-Keys angeben, z. B. { allowedCallers: ['converge_chat'] }, ` +
       `oder { allowedCallers: ANY_SERVICE } für jeden authentifizierten Service.`,
     );
