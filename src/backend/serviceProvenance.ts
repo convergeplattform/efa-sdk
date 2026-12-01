@@ -65,7 +65,7 @@ export const PROVENANCE_REPLAY_CACHE_MAX = 20_000;
  * wirklich allen Apps offenstehen (z. B. die KI-Schnittstellen von efa-ai).
  * Im Zweifel eine Liste angeben.
  */
-export const ANY_SERVICE = '*';
+export const ANY_SERVICE = '*' as const;
 
 /**
  * Service-Key, den Aufrufe aus dem Kernel tragen: MCP-Werkzeuge, die der
@@ -74,7 +74,7 @@ export const ANY_SERVICE = '*';
  * `converge_access`, `converge_registry` und `converge_audit` sind nur Ziele,
  * nie Aufrufer.
  */
-export const KERNEL_CALLER = 'converge_kernel';
+export const KERNEL_CALLER = 'converge_kernel' as const;
 
 export interface ProvenanceGuardOptions {
   /**

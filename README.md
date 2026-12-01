@@ -340,7 +340,8 @@ contained in v1.1.0-rc.6 and later). No frontend change.
 4. App wrappers that re-export or wrap the guards (`middleware/auth.ts`) take the options
    and pass them through, e.g.
    `export const requireInternalOrAdminOrPermission = (o: ProvenanceGuardOptions, ...keys: string[]) => sdk(o, ...keys, PLATFORM_ADMIN_PERMISSION)`.
-5. Test mocks of `middleware/auth` mock the factory and the constants:
+5. If the app re-exports `ANY_SERVICE`/`KERNEL_CALLER` from its `middleware/auth` (recommended,
+   routes import from there), its test mocks of `middleware/auth` mock the factory and the constants:
    `requireRegistryKey: () => (_q, _s, next) => next(), ANY_SERVICE: '*', KERNEL_CALLER: 'converge_kernel'`.
 6. Drop the third argument of `logAudit(…, req.cookies?.app_session)`; add `userId: req.user?.convergeId` to the payload.
 7. `tsc --noEmit`, unit tests, then start the container: a forgotten bare guard throws at

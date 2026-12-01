@@ -423,6 +423,10 @@ function isMiddlewareCall(res: unknown, next: unknown): res is Response {
 }
 
 function rejectProvenance(res: Response, result: ReturnType<typeof verifyServiceProvenance>): void {
+  if (!result.ok && result.reason === 'misconfigured') {
+    res.status(500).json({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
+    return;
+  }
   if (!result.ok && result.reason === 'caller_not_allowed') {
     res.status(403).json({ error: 'Service caller not allowed' });
     return;
@@ -547,6 +551,11 @@ export function requireInternalOrAuth(options: ProvenanceGuardOptions): Guard {
  * Form nur mit Permission-Keys wirft beim Aufbau der Route.
  */
 export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptions, ...permissionKeys: string[]): Guard {
+  if (isMiddlewareCall(permissionKeys[0], permissionKeys[1])) {
+    // Direkt als Middleware eingehängt (`requireInternalOrAdminOrPermission as any`).
+    rejectMisconfigured('requireInternalOrAdminOrPermission', permissionKeys[0] as unknown as Response);
+    return () => undefined;
+  }
   if (typeof options !== 'object' || options === null) {
     throw new Error(
       'requireInternalOrAdminOrPermission: erstes Argument muss { allowedCallers } sein (Pflicht seit @efa-one/sdk 1.36), ' +

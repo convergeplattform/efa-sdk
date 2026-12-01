@@ -147,6 +147,11 @@ describe('verifyServiceProvenance', () => {
     expect(provenanceReplayCacheSize()).toBe(0);
   });
 
+  it('accepts options built in a variable (ANY_SERVICE keeps its literal type)', () => {
+    const opts = { allowedCallers: ANY_SERVICE };
+    expect(typeof requireRegistryKey(opts)).toBe('function');
+  });
+
   it('ANY_SERVICE lets every authenticated caller through', () => {
     expect(verifyServiceProvenance(req(mint({ sub: 'customer_app' })), { allowedCallers: ANY_SERVICE }))
       .toEqual({ ok: true, caller: 'customer_app' });
@@ -388,6 +393,19 @@ describe('requireInternalOrAdminOrPermission', () => {
     // @ts-expect-error -- seit 1.36 stehen die Optionen immer an erster Stelle
     expect(() => requireInternalOrAdminOrPermission('myapp.read', 'myapp.write')).toThrow(/erstes Argument muss \{ allowedCallers \}/);
     expect(() => requireInternalOrAdminOrPermission({} as never, 'myapp.read')).toThrow(/allowedCallers fehlt/);
+  });
+
+  it('mounted bare as middleware: 500 allowed_callers_required instead of passing', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const legacy = requireInternalOrAdminOrPermission as unknown as (q: AuthRequest, s: Response, n: () => void) => void;
+    const res = mockRes();
+    const next = vi.fn();
+    legacy(req(mint()), res, next);
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
+    expect(next).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledOnce();
+    err.mockRestore();
   });
 
   it('with ANY_SERVICE: any authenticated service passes without a permission lookup', () => {

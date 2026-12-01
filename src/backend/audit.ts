@@ -26,7 +26,7 @@
  *
  * Usage:
  *   import { logAudit } from '../audit';
- *   logAudit('user.role_changed', { targetId: userId, newRole: 'admin', userId: req.user?.sub });
+ *   logAudit('user.role_changed', { targetId: userId, newRole: 'admin', userId: req.user?.convergeId });
  */
 
 const AUDIT_MAX_ATTEMPTS = 4;
