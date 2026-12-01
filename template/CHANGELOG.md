@@ -2,6 +2,13 @@
 
 All notable changes to this template will be documented here.
 
+## [1.19.1] - 2026-12-01
+
+### Changed
+
+- **`@efa-one/sdk` ^2.0.0 in Backend und Frontend (efa #402).** Das Scaffold zieht den Major mit Pflicht-`allowedCallers` und `jti`-Pflicht für Provenance-Tokens (Mindest-Kernel v1.1.0); Lockfiles unter `linux/amd64` neu erzeugt. Das Frontend ändert sich mit 2.0 nicht und zieht mit, damit beide Pakete auf derselben Linie stehen.
+- **`backend/src/middleware/auth.ts` re-exportiert `ANY_SERVICE`, `KERNEL_CALLER` und `ProvenanceGuardOptions`.** Routen importieren die Aufrufer-Konstanten von dort statt direkt aus dem SDK; `sdkReexports.test.ts` prüft die erweiterte Export-Fläche, die Werte der Konstanten und dass ein Service-Guard ohne `allowedCallers` beim Aufbau wirft. Das Beispiel in `CLAUDE.md` → „Service-Aufrufe“ importiert entsprechend aus `../middleware/auth`.
+
 ## [1.19.0] - 2026-12-01
 
 ### Changed

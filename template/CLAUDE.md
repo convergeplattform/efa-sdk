@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.19.0
+efa-app-template-version: 1.19.1
 
 ## What this is
 
@@ -362,7 +362,7 @@ Aufrufer steht danach in `req.callerService`. Nur Apps eintragen, die die Route 
 brauchen:
 
 ```ts
-import { ANY_SERVICE, KERNEL_CALLER } from '@efa-one/sdk/backend/auth';
+import { ANY_SERVICE, KERNEL_CALLER, requireRegistryKey, requireInternalOrAuth, requireInternalOrAdminOrPermission } from '../middleware/auth';
 
 router.use(requireRegistryKey({ allowedCallers: ['converge_chat', KERNEL_CALLER] }));
 router.get('/', requireInternalOrAdminOrPermission({ allowedCallers: ['converge_chat'] }, 'myapp.read'), handler);
