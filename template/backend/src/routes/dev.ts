@@ -3,14 +3,17 @@ import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 
 /**
- * Dev-only routes. Registered in index.ts only when ENVIRONMENT !== 'production'.
- * The Dockerfile sets ENVIRONMENT=production, so these are never active in deployed containers.
+ * Dev-only routes. Registered in index.ts only when ENVIRONMENT=development is set
+ * explicitly and NODE_ENV is not 'production'. Unset or any other ENVIRONMENT value
+ * (production, staging, typo) keeps them off, so an instance whose .env lacks
+ * ENVIRONMENT never serves /dev/token. Both Dockerfiles set NODE_ENV=production, so a
+ * built image never serves it either, even with an old ENVIRONMENT=development in .env.
  */
 const router = Router();
 
 router.get('/token', (req: Request, res: Response) => {
   // Double-guard in case someone registers this router incorrectly
-  if (process.env.ENVIRONMENT === 'production') {
+  if (process.env.ENVIRONMENT !== 'development' || process.env.NODE_ENV === 'production') {
     res.status(404).json({ error: 'Not found' });
     return;
   }

@@ -30,9 +30,11 @@ Internal routes accept only requests with a valid gateway provenance token (`X-S
 
 ## Dev Routes
 
-`GET /dev/token` is only registered when `ENVIRONMENT !== 'production'`.
-The Dockerfile sets `ENV ENVIRONMENT=production`, so dev routes are never active in containers.
-The double-check inside the route handler provides a secondary guard.
+`GET /dev/token` is only registered when `ENVIRONMENT=development` is set explicitly and
+`NODE_ENV` is not `production`. Unset or any other `ENVIRONMENT` value keeps it off, and
+both Dockerfiles set `NODE_ENV=production`, so a built image never serves it — even if an
+older `.env` still carries `ENVIRONMENT=development`. The double-check inside the route
+handler provides a secondary guard, and the frontend nginx answers `/dev/` with 404.
 
 ## Database Isolation
 

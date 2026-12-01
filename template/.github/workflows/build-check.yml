@@ -14,8 +14,9 @@ name: Build Check
 # Ruleset mitzuziehen, blockiert `main` dauerhaft — der alte Kontext meldet nie
 # wieder, und ein nie meldender Required Check laesst keinen PR mehr durch.
 #
-# Deshalb laufen die Schritte mit `--if-present`: ein frisch gescaffoldetes Repo
-# bringt noch kein `lint` und kein `test:integration` mit. Der Job existiert
+# Deshalb laufen die Schritte mit `--if-present`: nicht jede App hat jedes Script
+# (das Scaffold bringt `lint` mit, aber kein `test:integration`; aeltere Apps
+# evtl. auch kein `lint`). Der Job existiert
 # trotzdem, meldet seinen Kontext und wird gruen — und faengt automatisch an zu
 # pruefen, sobald die App das jeweilige npm-Script ergaenzt. Ohne diesen Kniff
 # muesste jede neue App entweder mit rotem Gate starten oder mit einem eigenen,

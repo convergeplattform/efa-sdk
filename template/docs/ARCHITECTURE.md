@@ -82,7 +82,7 @@ Every browser request to an embedded app follows this chain:
 2. Gateway rewrites and proxies to the app frontend container
 3. App frontend nginx proxies:
    - `/api/*` -> app backend `:3001`
-   - `/dev/*` -> app backend `:3001`
+   - `/dev/*` -> 404 (dev routes only via the Vite proxy of `npm run dev`)
    - `/health` -> app backend `:3001`
 4. Backend serves business routes
 

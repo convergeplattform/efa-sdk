@@ -73,6 +73,10 @@ npm --prefix frontend test
 npm --prefix backend run typecheck
 npm --prefix backend run typecheck:test
 
+# Lint (ESLint, u. a. Verbot von toLocale* auf Datumswerten)
+npm --prefix backend  run lint
+npm --prefix frontend run lint
+
 # Sicherheits-/Lizenz-Check (npm audit + Copyleft-Lizenz-Check, optional Trivy) — Empfehlung
 ./scripts/ci-local.sh
 
