@@ -8,7 +8,10 @@ import * as appAudit from '../../audit';
  * die EXPORT-FLÄCHE. Verschwindet oder verschiebt sich ein Symbol beim
  * SDK-Update, fällt das hier auf und nicht erst im Betrieb.
  *
- * Bewusst KEINE Verhaltenstests der Middleware — die liegen im SDK.
+ * Bewusst KEINE Verhaltenstests der Middleware — die liegen im SDK. Ausnahme:
+ * zwei Vertragsprüfungen der Service-Guards aus SDK 2.0 (Fabrik liefert eine
+ * Middleware, fehlende `allowedCallers` werfen beim Aufbau), damit ein SDK-Update,
+ * das diesen Vertrag lockert, hier auffällt.
  */
 
 const ERWARTETE_GUARDS = [
@@ -63,7 +66,7 @@ describe('middleware/auth – Re-Export-Fläche des SDK', () => {
 
   it('wirft beim Aufbau eines Service-Guards ohne allowedCallers', () => {
     // Assert – fehlende Liste fällt beim Start der App auf, nicht erst beim ersten Aufruf
-    expect(() => appAuth.requireRegistryKey({} as never)).toThrow();
+    expect(() => appAuth.requireRegistryKey({} as never)).toThrow(/allowedCallers/);
   });
 
   it('liefert bei den Factory-Guards eine Express-Middleware zurück', () => {
