@@ -14,6 +14,7 @@ import {
 } from './serviceProvenance';
 
 export type { ProvenanceGuardOptions } from './serviceProvenance';
+export { ANY_SERVICE, KERNEL_CALLER } from './serviceProvenance';
 
 // Plattformweite JWT-Claims (Finding #9). Muss identisch zum Kernel
 // (`backend/src/jwtClaims.ts`) sein — dort signiert, hier verifiziert. Bewusst
@@ -422,12 +423,49 @@ function isMiddlewareCall(res: unknown, next: unknown): res is Response {
 }
 
 function rejectProvenance(res: Response, result: ReturnType<typeof verifyServiceProvenance>): void {
+  if (!result.ok && result.reason === 'misconfigured') {
+    res.status(500).json({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
+    return;
+  }
   if (!result.ok && result.reason === 'caller_not_allowed') {
     res.status(403).json({ error: 'Service caller not allowed' });
     return;
   }
   res.status(401).json({ error: 'Service provenance token required' });
 }
+
+let misconfiguredLogged = new Set<string>();
+
+/** Nur für Tests. */
+export function resetGuardMisconfigurationLog(): void {
+  misconfiguredLogged = new Set<string>();
+}
+
+/**
+ * Guard ohne `allowedCallers` direkt als Middleware eingehängt (Form bis 1.35,
+ * z. B. `router.use(requireRegistryKey as any)`). Fail-closed: jeder Request
+ * bekommt 500, der Fehler steht einmal je Guard im Log. Der Compiler fängt diese
+ * Form nicht: Express' Typen nehmen die Funktion als Fehler-Handler `(err: any, …)`
+ * an. Aufrufe ohne Optionen (`requireRegistryKey()`, `({})`) sind dagegen Typfehler
+ * und werfen beim Aufbau der Route.
+ */
+function rejectMisconfigured(guardName: string, res: Response): void {
+  if (!misconfiguredLogged.has(guardName)) {
+    misconfiguredLogged.add(guardName);
+    console.error(JSON.stringify({
+      level: 'error',
+      msg: `${guardName} ohne allowedCallers eingehängt – jeder Request wird abgelehnt (Pflicht seit @efa-one/sdk 2.0)`,
+      fix: `${guardName}({ allowedCallers: ['<service_key>'] }) bzw. { allowedCallers: ANY_SERVICE }`,
+    }));
+  }
+  res.status(500).json({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
+}
+
+/**
+ * Rückgabe eines falsch eingehängten Guards. Express ignoriert sie; die Antwort
+ * (500) ist dann schon geschrieben.
+ */
+const INERT_GUARD: Guard = () => undefined;
 
 function registryKeyGuard(options: ProvenanceGuardOptions): Guard {
   return (req, res, next) => {
@@ -455,21 +493,23 @@ function internalOrAuthGuard(options: ProvenanceGuardOptions): Guard {
 }
 
 /**
- * Beide Formen eines Guards: direkt als Middleware (`router.use(guard)`, Express
- * ruft mit `(req, res, next)`) oder als Fabrik mit Optionen (`guard({ … })`).
+ * Baut einen Guard aus seinen Optionen. Wird er stattdessen direkt als
+ * Middleware aufgerufen (Express ruft `(req, res, next)`), fehlt die Allowlist:
+ * dann 500 statt Durchlass (fail-closed, siehe `rejectMisconfigured`).
  */
-function dualGuard(
+function buildGuard(
+  guardName: string,
   factory: (options: ProvenanceGuardOptions) => Guard,
   a: unknown,
-  res?: Response,
-  next?: NextFunction,
-): Guard | void {
+  res?: unknown,
+  next?: unknown,
+): Guard {
   if (isMiddlewareCall(res, next)) {
-    factory({})(a as AuthRequest, res, next as NextFunction);
-    return;
+    rejectMisconfigured(guardName, res);
+    return INERT_GUARD;
   }
-  const options = (a ?? {}) as ProvenanceGuardOptions;
-  assertProvenanceOptions(options);
+  const options = a as ProvenanceGuardOptions;
+  assertProvenanceOptions(options, guardName);
   return factory(options);
 }
 
@@ -479,51 +519,59 @@ function dualGuard(
  * Gateway-Provenance-Token (`X-Service-Token`) für diesen Service passieren;
  * der Aufrufer steht danach in `req.callerService`.
  *
- * Zwei Formen:
- *   router.use(requireRegistryKey);                                   // jeder Service
+ * `allowedCallers` ist Pflicht (seit 2.0):
  *   router.use(requireRegistryKey({ allowedCallers: ['converge_chat'] })); // nur diese
+ *   router.use(requireRegistryKey({ allowedCallers: ANY_SERVICE }));       // jeder Service
  *
  * Ein Aufrufer außerhalb von `allowedCallers` bekommt 403, ein fehlendes,
- * ungültiges, zu altes oder schon verwendetes Token 401.
+ * ungültiges, zu altes, schon verwendetes oder `jti`-loses Token 401. Fehlt
+ * `allowedCallers`, wirft der Aufruf beim Aufbau der Route; direkt als
+ * Middleware eingehängt (`router.use(requireRegistryKey)`) antwortet er 500.
  */
-export function requireRegistryKey(options: ProvenanceGuardOptions): Guard;
-export function requireRegistryKey(req: Request, res: Response, next: NextFunction): void;
-export function requireRegistryKey(a: Request | ProvenanceGuardOptions, res?: Response, next?: NextFunction): Guard | void {
-  return dualGuard(registryKeyGuard, a, res, next);
+export function requireRegistryKey(options: ProvenanceGuardOptions): Guard {
+  // eslint-disable-next-line prefer-rest-params
+  return buildGuard('requireRegistryKey', registryKeyGuard, options, arguments[1], arguments[2]);
 }
 
 /**
  * requireInternalOrAuth – akzeptiert ein gültiges Gateway-Provenance-Token
- * (Service-to-Service) ODER ein gültiges App-Session-JWT.
+ * eines Aufrufers aus `allowedCallers` (Service-to-Service) ODER ein gültiges
+ * App-Session-JWT. Jeder andere Request braucht eine Benutzer-Sitzung.
  *
- * Mit `{ allowedCallers }` zählt der Service-Weg nur für diese Aufrufer; jeder
- * andere Request braucht eine Benutzer-Sitzung.
+ *   requireInternalOrAuth({ allowedCallers: ['converge_chat'] })
  */
-export function requireInternalOrAuth(options: ProvenanceGuardOptions): Guard;
-export function requireInternalOrAuth(req: AuthRequest, res: Response, next: NextFunction): void;
-export function requireInternalOrAuth(a: AuthRequest | ProvenanceGuardOptions, res?: Response, next?: NextFunction): Guard | void {
-  return dualGuard(internalOrAuthGuard, a, res, next);
+export function requireInternalOrAuth(options: ProvenanceGuardOptions): Guard {
+  // eslint-disable-next-line prefer-rest-params
+  return buildGuard('requireInternalOrAuth', internalOrAuthGuard, options, arguments[1], arguments[2]);
 }
 
 /**
- * requireInternalOrAdminOrPermission – akzeptiert ein Gateway-Provenance-Token,
- * einen Plattform-Admin (`efa-all`, im Übergang auch `converge-admin`) oder eine
- * der angegebenen App-Permissions. Live-Lookup für die User-Variante.
+ * requireInternalOrAdminOrPermission – akzeptiert ein Gateway-Provenance-Token
+ * eines Aufrufers aus `allowedCallers`, einen Plattform-Admin (`efa-all`, im
+ * Übergang auch `converge-admin`) oder eine der angegebenen App-Permissions.
+ * Live-Lookup für die User-Variante.
  *
- *   requireInternalOrAdminOrPermission('myapp.read')
  *   requireInternalOrAdminOrPermission({ allowedCallers: ['converge_chat'] }, 'myapp.read')
+ *
+ * Die Optionen sind seit 2.0 Pflicht und stehen immer an erster Stelle; die
+ * Form nur mit Permission-Keys wirft beim Aufbau der Route.
  */
-export function requireInternalOrAdminOrPermission(...permissionKeys: string[]): Guard;
-export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptions, ...permissionKeys: string[]): Guard;
-export function requireInternalOrAdminOrPermission(...args: (string | ProvenanceGuardOptions)[]): Guard {
-  const [first, ...rest] = args;
-  const options: ProvenanceGuardOptions = typeof first === 'object' && first !== null ? first : {};
-  const keys = typeof first === 'string' ? args : rest;
-  if (!keys.every((a) => typeof a === 'string')) {
+export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptions, ...permissionKeys: string[]): Guard {
+  if (isMiddlewareCall(permissionKeys[0], permissionKeys[1])) {
+    // Direkt als Middleware eingehängt (`requireInternalOrAdminOrPermission as any`).
+    rejectMisconfigured('requireInternalOrAdminOrPermission', permissionKeys[0] as unknown as Response);
+    return INERT_GUARD;
+  }
+  if (typeof options !== 'object' || options === null) {
+    throw new Error(
+      'requireInternalOrAdminOrPermission: erstes Argument muss { allowedCallers } sein (Pflicht seit @efa-one/sdk 2.0), ' +
+      'z. B. requireInternalOrAdminOrPermission({ allowedCallers: [\'converge_chat\'] }, \'myapp.read\')',
+    );
+  }
+  if (!permissionKeys.every((a) => typeof a === 'string')) {
     throw new Error('requireInternalOrAdminOrPermission: Optionen nur als erstes Argument, danach Permission-Keys');
   }
-  const permissionKeys = keys as string[];
-  assertProvenanceOptions(options);
+  assertProvenanceOptions(options, 'requireInternalOrAdminOrPermission');
   const userGuard = requireAdminOrPermission(...permissionKeys);
   return (req, res, next) => {
     if (verifyServiceProvenance(req, options).ok) {

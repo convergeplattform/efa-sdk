@@ -441,12 +441,13 @@ describe('requireInternalOrAuth', () => {
     vi.stubEnv('SERVICE_KEY', 'myapp');
     const provenance = jwt.sign({}, rsaPrivateKey, {
       algorithm: 'RS256', issuer: 'converge-gateway', audience: 'myapp', subject: 'converge_chat', expiresIn: '1m',
+      jwtid: crypto.randomUUID(),
     });
     const req = { cookies: {}, headers: { 'x-service-token': provenance } } as unknown as AuthRequest;
     const res = mockRes();
     const next = vi.fn();
 
-    requireInternalOrAuth(req, res, next);
+    requireInternalOrAuth({ allowedCallers: ['converge_chat'] })(req, res, next);
 
     expect(next).toHaveBeenCalledOnce();
     expect(serviceCallMock).not.toHaveBeenCalled();
@@ -457,7 +458,7 @@ describe('requireInternalOrAuth', () => {
     const res = mockRes();
     const next = vi.fn();
 
-    requireInternalOrAuth(sessionReq(), res, next);
+    requireInternalOrAuth({ allowedCallers: ['converge_chat'] })(sessionReq(), res, next);
     await flushAsync();
 
     expect(res.status).toHaveBeenCalledWith(401);

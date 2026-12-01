@@ -336,7 +336,7 @@ Business logic routes **must** emit the appropriate calls. This is how efa-one r
 | Entity deleted | `reportEvent('entity.deleted', { id }, userId)` | After successful DB delete |
 | User-triggered action | `reportActivity('verb', 'entity', userId)` | Export, submit, approve, reject |
 | Measured operation | `reportMetric('name_ms', elapsed, { dims })` | File processing, batch sync |
-| Permission-relevant event | `logAudit('entity.verb', { targetId, actor, ...ctx }, token)` | Role changes, access grants |
+| Permission-relevant event | `logAudit('entity.verb', { targetId, userId, ...ctx })` | Role changes, access grants |
 | Error with business context | `reportLog('error', 'message', { ctx })` | Catch blocks |
 
 `reportActivity`'s `userId` is **mandatory in practice**: the kernel silently drops the
@@ -365,13 +365,13 @@ reportActivity('export', 'items', req.user?.convergeId);
 reportMetric('export_duration_ms', Date.now() - start, { format: 'csv' });
 
 // After a permission-relevant action (role change, access grant):
-logAudit('user.role_changed', { targetId: userId, newRole: 'admin', actor: req.user.sub }, req.cookies?.app_session);
+logAudit('user.role_changed', { targetId: userId, newRole: 'admin', userId: req.user?.convergeId });
 
 // In a catch block with business context:
 reportLog('error', 'Export failed', { itemCount: count, reason: err.message });
 ```
 
-`logAudit` still takes an optional trailing `token` (unchanged — see `audit.ts`); `reportEvent`/`reportActivity` take a plain `userId` string, resolved live by the kernel — never pass a cookie or JWT there.
+`logAudit` authenticates with the service key only; the acting user goes into the payload as `userId` (the platform id, `req.user?.convergeId`). Its old trailing `token` argument is deprecated since `@efa-one/sdk` 2.0 and ignored — never pass the session cookie. `reportEvent`/`reportActivity` take a plain `userId` string, resolved live by the kernel — never pass a cookie or JWT there either.
 
 ### Reporting-DB
 

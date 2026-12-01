@@ -2,6 +2,13 @@
 
 All notable changes to this template will be documented here.
 
+## [1.19.0] - 2026-12-01
+
+### Changed
+
+- **Service-Guards mit Pflicht-`allowedCallers` (`@efa-one/sdk` 2.0, efa #402).** `CLAUDE.md` → „Service-Aufrufe“ und `docs/SECURITY.md` beschreiben die neue Form: `requireRegistryKey({ allowedCallers })`, `requireInternalOrAuth({ allowedCallers })`, `requireInternalOrAdminOrPermission({ allowedCallers }, ...keys)`, dazu `ANY_SERVICE` und `KERNEL_CALLER`. Ohne Liste wirft ein Guard beim Aufbau der Route; direkt als Middleware eingehängt antwortet er 500. Provenance-Tokens ohne `jti` lehnt das SDK ab (Kernel ≥ v1.1.0). Das Scaffold selbst hängt keinen dieser Guards ein und kompiliert mit 1.35 und 2.0; der Bump auf `^2.0.0` (Major, kommt nicht über `^1.x`) samt Lockfile folgt nach der Veröffentlichung, zusammen mit dem Re-Export von `ANY_SERVICE`, `KERNEL_CALLER` und `ProvenanceGuardOptions` in `backend/src/middleware/auth.ts` (diese Exporte gibt es erst ab 2.0).
+- **`logAudit` ohne Token-Argument.** `CLAUDE.md` und `docs/ARCHITECTURE.md` zeigten `logAudit(…, req.cookies?.app_session)`; damit ging das Sitzungs-Cookie als Bearer an den Kernel, der es nie las. Das Muster ist jetzt `logAudit('entity.verb', { targetId, userId: req.user?.convergeId, ... })`; das SDK ignoriert das Argument ab 2.0.
+
 ## [1.18.0] - 2026-12-01
 
 ### Added

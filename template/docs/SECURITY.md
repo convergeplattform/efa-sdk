@@ -26,7 +26,7 @@ Never commit `.env` to version control.
 
 ## Service-to-Service
 
-Internal routes accept only requests with a valid gateway provenance token (`X-Service-Token`): issuer `converge-gateway`, audience = own `SERVICE_KEY`, at most 60 s old, each `jti` once. The caller is available as `req.callerService`. Restrict routes to the services that need them with `requireRegistryKey({ allowedCallers: [...] })` (or the options form of `requireInternalOrAuth` / `requireInternalOrAdminOrPermission`).
+Internal routes accept only requests with a valid gateway provenance token (`X-Service-Token`): issuer `converge-gateway`, audience = own `SERVICE_KEY`, at most 60 s old, with a `jti` that is accepted once (tokens without `jti` are rejected; kernel ≥ v1.1.0). The caller is available as `req.callerService`. Every guard that accepts service calls names its callers (mandatory since `@efa-one/sdk` 2.0): `requireRegistryKey({ allowedCallers: [...] })`, `requireInternalOrAuth({ allowedCallers: [...] })`, `requireInternalOrAdminOrPermission({ allowedCallers: [...] }, ...keys)`. `ANY_SERVICE` admits every authenticated service and is the exception. Without `allowedCallers` the guard throws at route setup; mounted bare as middleware it answers 500.
 
 ## Dev Routes
 
