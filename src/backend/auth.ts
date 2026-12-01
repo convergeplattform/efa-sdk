@@ -461,6 +461,12 @@ function rejectMisconfigured(guardName: string, res: Response): void {
   res.status(500).json({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
 }
 
+/**
+ * Rückgabe eines falsch eingehängten Guards. Express ignoriert sie; die Antwort
+ * (500) ist dann schon geschrieben.
+ */
+const INERT_GUARD: Guard = () => undefined;
+
 function registryKeyGuard(options: ProvenanceGuardOptions): Guard {
   return (req, res, next) => {
     const result = verifyServiceProvenance(req, options);
@@ -500,7 +506,7 @@ function buildGuard(
 ): Guard {
   if (isMiddlewareCall(res, next)) {
     rejectMisconfigured(guardName, res);
-    return () => undefined;
+    return INERT_GUARD;
   }
   const options = a as ProvenanceGuardOptions;
   assertProvenanceOptions(options, guardName);
@@ -554,7 +560,7 @@ export function requireInternalOrAdminOrPermission(options: ProvenanceGuardOptio
   if (isMiddlewareCall(permissionKeys[0], permissionKeys[1])) {
     // Direkt als Middleware eingehängt (`requireInternalOrAdminOrPermission as any`).
     rejectMisconfigured('requireInternalOrAdminOrPermission', permissionKeys[0] as unknown as Response);
-    return () => undefined;
+    return INERT_GUARD;
   }
   if (typeof options !== 'object' || options === null) {
     throw new Error(

@@ -214,7 +214,9 @@ describe('requireRegistryKey', () => {
       const res = mockRes();
       const next = vi.fn();
       const r = req(mint({ sub: 'customer_app' }));
-      legacy(r, res, next);
+      const inert = legacy(r, res, next) as unknown as (() => void) | undefined;
+      expect(typeof inert).toBe('function');
+      inert?.(); // tut nichts, die 500 steht schon
       expect(next).not.toHaveBeenCalled();
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({ error: 'Service guard misconfigured', code: 'allowed_callers_required' });
