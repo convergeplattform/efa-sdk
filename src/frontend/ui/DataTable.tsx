@@ -289,6 +289,12 @@ export function exportFileBase(name: string, now: Date = new Date()): string {
 
 /** Untergrenze beim Ziehen: Label + Sortier-Pfeil bleiben gerade noch lesbar. */
 export const MIN_COLUMN_WIDTH = 60;
+/**
+ * Untergrenze für flexible Spalten (`1fr`, `2fr`, …). Ohne sie löst `fr` auf 0 auf, sobald die festen
+ * Spalten breiter sind als die Tabelle: die Spalte ist da, aber unsichtbar, bis man sie zieht. Mit
+ * Untergrenze scrollt die Tabelle stattdessen waagerecht.
+ */
+export const MIN_FLEX_COLUMN_WIDTH = 120;
 /** Obergrenze, damit ein verrutschter Zug die Tabelle nicht unbenutzbar macht. */
 export const MAX_COLUMN_WIDTH = 1600;
 /** Schrittweite der Pfeiltasten an der Ziehkante. */
@@ -318,6 +324,11 @@ export function reorderColumns(
   return without;
 }
 
+/** `1fr` → `minmax(120px, 1fr)`; alles andere (px, rem, eigenes `minmax(…)`) bleibt, wie es ist. */
+function withFlexMinimum(width: string): string {
+  return /^(?:\d+(?:\.\d+)?|\.\d+)fr$/.test(width.trim()) ? `minmax(${MIN_FLEX_COLUMN_WIDTH}px, ${width.trim()})` : width;
+}
+
 /** `grid-template-columns` für Kopfzeile + Zeilen: gezogene Breite vor Code-Default. */
 export function gridTemplateFor<T>(
   visibleColumns: ColumnDef<T>[],
@@ -328,7 +339,7 @@ export function gridTemplateFor<T>(
   if (hasSelection) cols.push('36px');
   visibleColumns.forEach((c) => {
     const w = columnWidths?.[c.id];
-    cols.push(typeof w === 'number' && Number.isFinite(w) ? `${clampColumnWidth(w)}px` : (c.width ?? '1fr'));
+    cols.push(typeof w === 'number' && Number.isFinite(w) ? `${clampColumnWidth(w)}px` : withFlexMinimum(c.width ?? '1fr'));
   });
   cols.push('40px');  // Zahnrad-Spalte
   return cols.join(' ');
