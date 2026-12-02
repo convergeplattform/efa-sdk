@@ -9,6 +9,7 @@ import {
   isColumnVisible,
   MAX_COLUMN_WIDTH,
   MIN_COLUMN_WIDTH,
+  MIN_FLEX_COLUMN_WIDTH,
   reconcileOrder,
   reorderColumns,
   groupLabelOf,
@@ -182,8 +183,19 @@ describe('gridTemplateFor', () => {
   ];
 
   it('nimmt ohne gezogene Breiten die Code-Defaults', () => {
-    expect(gridTemplateFor(cols, {}, false)).toBe('1fr 120px 40px');
-    expect(gridTemplateFor(cols, undefined, true)).toBe('36px 1fr 120px 40px');
+    expect(gridTemplateFor(cols, {}, false)).toBe(`minmax(${MIN_FLEX_COLUMN_WIDTH}px, 1fr) 120px 40px`);
+    expect(gridTemplateFor(cols, undefined, true)).toBe(`36px minmax(${MIN_FLEX_COLUMN_WIDTH}px, 1fr) 120px 40px`);
+  });
+
+  it('flexible Spalten bekommen eine Untergrenze, damit sie neben breiten festen Spalten nicht auf 0 schrumpfen', () => {
+    const flex: ColumnDef<Row>[] = [
+      { id: 'a', label: 'A', accessor: (r) => r.name, width: '2fr' },
+      { id: 'b', label: 'B', accessor: (r) => r.name, width: ' 0.5fr ' },
+      { id: 'c', label: 'C', accessor: (r) => r.name, width: 'minmax(200px, 1fr)' },
+      { id: 'd', label: 'D', accessor: (r) => r.name, width: '10rem' },
+    ];
+    expect(gridTemplateFor(flex, {}, false))
+      .toBe(`minmax(${MIN_FLEX_COLUMN_WIDTH}px, 2fr) minmax(${MIN_FLEX_COLUMN_WIDTH}px, 0.5fr) minmax(200px, 1fr) 10rem 40px`);
   });
 
   it('gezogene Breite schlägt den Code-Default und wird geklemmt', () => {
@@ -192,7 +204,7 @@ describe('gridTemplateFor', () => {
 
   it('ignoriert kaputte Werte aus gespeicherten Ansichten', () => {
     const broken = { name: 'breit' as unknown as number, cat: Number.POSITIVE_INFINITY };
-    expect(gridTemplateFor(cols, broken, false)).toBe('1fr 120px 40px');
+    expect(gridTemplateFor(cols, broken, false)).toBe(`minmax(${MIN_FLEX_COLUMN_WIDTH}px, 1fr) 120px 40px`);
   });
 });
 
