@@ -5,23 +5,47 @@ name: Security & License Scan
 # Verteilt via `ci/sync-ci.sh --apply`. Lokale Edits werden beim nächsten Sync
 # überschrieben; Änderungen gehören in die Quelle im Meta-Repo.
 #
-# Ergänzt den reinen Build-Workflow (docker-image.yml) um kontinuierliche
-# Dependency-Prüfung: auf jeden Push/PR + wöchentlich.
+# Ergänzt den reinen Build-Workflow (docker-image.yml) um Dependency-Prüfung:
+# auf PRs + wöchentlich + manuell.
+#
+# ── Actions-Minuten (09/2026) ────────────────────────────────────────────────
+# Bis 09/2026 waren das fünf Jobs von je ~16 s. GitHub rundet JEDEN Job auf eine
+# volle Minute auf — 569 min Laufzeit wurden so in zwei Wochen zu 2151 min
+# Abrechnung, der größte Einzelposten der Org. Deshalb:
+# • EIN Job `Security & License gate` statt fünf. Er ist der Required Check
+#   (Ruleset: `ci/templates/ruleset-app.json`). Wer ihn umbenennt, blockiert main
+#   — Ablauf in ci/README.md „Job-Namen sind Vertrag".
+# • Kein `push: main`. Das Ruleset verlangt `strict` (PR-Branch aktuell mit main),
+#   der gemergte Stand ist also exakt der Baum, auf dem dieser Gate im PR grün
+#   war. Neue CVEs gegen unveränderte Lockfiles fängt der Wochenlauf.
+# • Lizenzen + Trivy-fs im PR nur, wenn sich Abhängigkeiten oder Dockerfiles
+#   geändert haben. Der Secret-Scan läuft IMMER — Secrets stecken im Code.
+# • Draft-PRs lösen nichts aus; `ready_for_review` startet den Lauf.
+# • `npm audit` + Misconfig-Scan (beide informativ) nur wöchentlich/manuell,
+#   als Steps im selben Job (10/2026: vorher drei eigene Jobs).
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "0 6 * * 1"   # montags 06:00 UTC
   workflow_dispatch:
+  # Nur für Repos ohne Branch-Schutz (GitHub Free, Org IMH-Baugeo): deren
+  # docker-image.yml ruft diesen Gate nach jedem Push auf main noch einmal auf,
+  # weil dort ein direkter Push den PR umgehen kann. In den efaware-Repos ruft
+  # ihn niemand auf (ci/README.md → „Org IMH-Baugeo“). Der Aufruf läuft wie
+  # `workflow_dispatch` voll durch (event_name des Aufrufers ist `push`).
+  workflow_call:
 
 permissions:
   contents: read
 
 # Mehrere Pushes in denselben PR sonst stapeln volle Scan-Läufe.
+# event_name im Schlüssel: der Wochenlauf (schedule) und ein Aufruf per
+# workflow_call nach einem Push (Org IMH-Baugeo) laufen beide auf main und
+# würden sich sonst gegenseitig abbrechen.
 concurrency:
-  group: security-${{ github.ref }}
+  group: security-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -34,61 +58,150 @@ env:
   # diesen Schalter ist der fs-Scan für die Build-/Test-Toolchain strukturell
   # blind (z. B. eine CVE in einem Dev-Tool, das trotzdem im Image landet).
   TRIVY_INCLUDE_DEV_DEPS: true
+  # Allowlist, keine Blacklist — Begründung am Step „Lizenz-Gate" unten.
+  # `(MIT AND Zlib)` = pako, `(MIT OR GPL-3.0-or-later)` = jszip (genutzt unter
+  # MIT), beide über mammoth im Word-Import von imh_textbausteine (10/2026).
+  # `EPL-2.0` = elkjs über mermaid 12 (efa_chat), freigegeben 16.11.2026 mit den
+  # Third-Party-Notices im Frontend-Build (Vite `build.license`, Notion #414).
+  LICENSE_ALLOW: "MIT;MIT-0;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;MPL-2.0;OFL-1.1;Unlicense;CC0-1.0;BlueOak-1.0.0;Python-2.0;Zlib;(MPL-2.0 OR Apache-2.0);(MIT AND Zlib);(MIT OR GPL-3.0-or-later);EPL-2.0"
 
 jobs:
-  # Nur wöchentlich + manuell: `npm audit` blockiert sonst auch für
-  # devDependency-CVEs, die nie ins Image kommen (die vollständige, blockierende
-  # Prüfung macht `trivy fs` unten inkl. Dev-Deps über TRIVY_INCLUDE_DEV_DEPS).
-  # Informativ, kein Merge-Blocker mehr auf jedem Push/PR.
-  npm-audit:
-    name: npm audit (${{ matrix.dir }}, informativ)
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+  gate:
+    name: Security & License gate
+    # Übersprungen zählt als erfüllter Required Check — für Drafts gewollt, ein
+    # Draft ist nicht mergebar und `ready_for_review` startet den echten Lauf.
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        dir: [backend, frontend]
     steps:
+      # Auf pull_request ist HEAD der Test-Merge-Commit: HEAD^1 = aktuelle Base,
+      # HEAD^2 = PR-Head. fetch-depth 2 holt beide Eltern.
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: 24
-      # --omit=dev: devDependency-CVEs landen nie im Image, das blockierende
-      # Gate ist `trivy fs` (inkl. Dev-Deps) — hier nur der Runtime-Anteil.
-      - name: npm audit
-        working-directory: ${{ matrix.dir }}
-        run: npm audit --omit=dev --audit-level=high
+          fetch-depth: 2
 
-  licenses:
-    name: License gate (${{ matrix.dir }})
-    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        dir: [backend, frontend]
-    steps:
-      - uses: actions/checkout@v7
+      # Außerhalb von PRs immer voll prüfen. Schlägt dieser Step fehl, ist der Job
+      # rot — es gibt keinen Pfad, auf dem ein Fehler hier still „grün" wird.
+      - name: Abhängigkeiten oder Dockerfiles geändert?
+        id: classify
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "deps=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Kein Merge-Commit mit zwei Eltern → HEAD^1..HEAD wäre nur der letzte
+          # PR-Commit, die Einordnung unzuverlässig. Dann voll prüfen.
+          if ! git rev-parse -q --verify HEAD^2 >/dev/null; then
+            echo "deps=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          # Workflow selbst mit aufnehmen: eine Änderung an diesem Gate muss sich
+          # im PR einmal voll beweisen.
+          if grep -qE '(^|/)(package(-lock)?\.json|Dockerfile[^/]*|\.dockerignore)$|^\.github/workflows/security\.yml$|^\.github/license-exceptions\.txt$|^scripts/check-deps\.mjs$|(^|/)\.npmrc$' <<<"$files"; then
+            echo "deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deps=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Alle folgenden Prüf-Steps laufen mit `!cancelled()` auch nach einem roten
+      # Vorgänger — ein Lauf zeigt so ALLE Befunde statt nur den ersten.
+
+      # Versehentlich eingecheckte Secrets sind selten False-Positives — dieser
+      # Scan blockiert den Merge und läuft auf jeder Änderung.
+      - name: Trivy secret scan (blockierend)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          severity: HIGH,CRITICAL
+          exit-code: 1
+
       - uses: actions/setup-node@v7
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
         with:
           node-version: 24
-      - name: Install (prod only, no scripts)
-        working-directory: ${{ matrix.dir }}
-        # npm install (nicht ci) — tolerant gegen Lockfile-Drift; CI-Install ist ephemer.
-        # --legacy-peer-deps: einzelne Pakete deklarieren peerOptional-TypeScript-Ranges,
-        # die den plattformweiten TS-Pin (CLAUDE.md) nicht einschließen → sonst ERESOLVE
-        # (wie in den Frontend-Dockerfiles, die denselben Flag nutzen).
-        # Rein für die License-Analyse.
-        run: npm install --omit=dev --ignore-scripts --no-audit --no-fund --legacy-peer-deps
-      - name: License summary (informativ)
-        working-directory: ${{ matrix.dir }}
-        run: npx --yes license-checker --production --excludePrivate --summary
-      # ── ALLOWLIST, keine Blacklist ────────────────────────────────────────
+
+      # ── Abhängigkeits-Regeln: Begründung, Alter, Wartung ─────────────────────
+      # `scripts/check-deps.mjs` kommt mit dem App-Template (efa-sdk/template), die
+      # Regeln stehen in der CLAUDE.md der App → „Abhängigkeiten“. Repos ohne das
+      # Skript überspringen den Step (Übergang, bis jedes Repo es hat).
+      # • PR: jede Paketversion, die gegenüber dem Base-Commit neu ins Lockfile
+      #   kommt, ist mindestens 7 Tage alt; neue direkte Abhängigkeiten sind in
+      #   package.json → efa.dependencyReasons begründet.
+      # • Wochenlauf/manuell (`--base none`): nur Wartung (deprecated, Repo archiviert,
+      #   zwei Jahre ohne Release) — fängt Pakete, die seit dem Merge verwaist sind.
+      # • Dependabot-PRs ohne Versionsalter: dessen Cooldown greift bei Versions-
+      #   Updates schon, Sicherheitsupdates sollen sofort durch.
+      # Vor den Lizenz-Steps: deren `npm install` darf package-lock.json umschreiben.
+      - name: Abhängigkeits-Regeln (Begründung, Alter, Wartung)
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' && hashFiles('scripts/check-deps.mjs') != '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Nur wenn Dependabot den PR geöffnet UND diesen Lauf ausgelöst hat; ein Mensch,
+          # der auf den Dependabot-Branch pusht, bekommt die volle Prüfung.
+          DEPS_SKIP_AGE: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
+          # PR: Base-Commit des PRs. Push (auch per workflow_call, Org IMH-Baugeo): Stand
+          # vor dem Push. Sonst (Wochenlauf, Handstart) kein Vergleich, nur Wartung.
+          DEPS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'none' }}
+        run: |
+          set -euo pipefail
+          case "$DEPS_BASE" in none|0000000000000000000000000000000000000000) DEPS_BASE=none ;; *)
+            git fetch --no-tags --depth=1 origin "$DEPS_BASE" ;; esac
+          node scripts/check-deps.mjs --base "$DEPS_BASE"
+
+      # ── Nur wöchentlich + manuell, beides informativ ─────────────────────────
+      # Bis 10/2026 eigene Jobs (Matrix npm audit + Misconfig) — drei Jobs à ~15 s,
+      # jeder auf eine volle Minute aufgerundet. Jetzt Steps in diesem Job. Ein
+      # Befund färbt den Job nicht rot, sondern erscheint als Warnung am Lauf.
+      #
+      # `npm audit` blockiert sonst auch für devDependency-CVEs, die nie ins Image
+      # kommen (die blockierende Prüfung macht `trivy fs` oben inkl. Dev-Deps über
+      # TRIVY_INCLUDE_DEV_DEPS). --omit=dev: hier nur der Runtime-Anteil.
+      # Auf schedule/workflow_dispatch ist deps=true, setup-node lief also oben.
+      #
+      # Reihenfolge ist Absicht: VOR den Lizenz-Steps. Deren `npm install` legt
+      # node_modules an und darf package-lock.json umschreiben — danach prüfte
+      # `npm audit` nicht mehr das eingecheckte Lockfile (das `npm ci` im Image
+      # nutzt), und der Misconfig-Scan liefe durch die Pakete in node_modules.
+      - name: npm audit (backend, informativ)
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high || echo "::warning title=npm audit (backend)::Befunde ab high — Details im Log dieses Steps"
+
+      - name: npm audit (frontend, informativ)
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high || echo "::warning title=npm audit (frontend)::Befunde ab high — Details im Log dieses Steps"
+
+      # Prüft Dockerfiles + docker-compose auf Härtungslücken (root-User, fehlendes
+      # cap_drop/read_only, ungepinnte Images). exit-code 0 = report-only: sichtbar
+      # machen, ohne jeden Build zu brechen, solange die Container-Härtung noch läuft.
+      - name: Trivy misconfig scan (report-only)
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig
+          severity: HIGH,CRITICAL
+          exit-code: 0
+
+      # ── Lizenz-Gate: ALLOWLIST, keine Blacklist ──────────────────────────────
       # Bis 09/2026 stand hier `--failOn "GPL;AGPL;LGPL;…"`. Eine Blacklist lässt
       # per Konstruktion alles durch, was nicht auf ihr steht — also SSPL, BUSL-1.1,
       # Elastic-2.0, CC-BY-NC, PolyForm und jedes Paket ganz ohne Lizenzfeld
       # (`UNKNOWN`). Für ein Self-Hosted-Produkt beim Kunden ist genau diese Klasse
       # mindestens so heikel wie Copyleft. `--onlyAllow` dreht die Beweislast um:
-      # eine neue Lizenz muss hier bewusst eingetragen werden.
+      # eine neue Lizenz muss in LICENSE_ALLOW oben bewusst eingetragen werden.
+      #
+      # Einzelne Pakete, deren Lizenzfeld nichts Prüfbares meldet (z. B. nur
+      # "BSD"), deren LICENSE-Datei aber eindeutig erlaubt ist, stehen in der
+      # optionalen Datei `.github/license-exceptions.txt` des Repos — eine Zeile
+      # je Paket, Version exakt gepinnt, Begründung Pflicht:
+      #   duck@0.1.12  # LICENSE-Datei ist wörtlich BSD-2-Clause (20.10.2026)
+      # Ein Update des Pakets fällt damit wieder durch und wird neu geprüft.
+      # Die Datei gehört zum Repo, dieser Workflow bleibt byte-gleich.
       #
       # Compound-Strings ("(MPL-2.0 OR Apache-2.0)") müssen wörtlich in der Liste
       # stehen — license-checker vergleicht den gemeldeten String, er löst den
@@ -98,20 +211,76 @@ jobs:
       # --excludePrivate: das Repo-eigene Paket meldet sich als UNLICENSED/UNKNOWN.
       # Voraussetzung: jede App-package.json trägt `"private": true` (gehört ohnehin
       # dahin — verhindert ein versehentliches `npm publish`).
-      - name: Fail on non-permissive license
-        working-directory: ${{ matrix.dir }}
-        run: >
-          npx --yes license-checker --production --excludePrivate
-          --onlyAllow "MIT;MIT-0;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;MPL-2.0;OFL-1.1;Unlicense;CC0-1.0;BlueOak-1.0.0;Python-2.0;(MPL-2.0 OR Apache-2.0)"
+      #
+      # npm install (nicht ci) — tolerant gegen Lockfile-Drift; der Install ist
+      # ephemer und dient nur der Lizenz-Analyse. --legacy-peer-deps: einzelne
+      # Pakete deklarieren peerOptional-TypeScript-Ranges, die den plattformweiten
+      # TS-Pin (CLAUDE.md) nicht einschließen → sonst ERESOLVE (wie in den
+      # Frontend-Dockerfiles, die denselben Flag nutzen).
+      - name: Lizenz-Ausnahmen lesen
+        id: licexc
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
+        run: |
+          set -euo pipefail
+          f=.github/license-exceptions.txt
+          if [ ! -f "$f" ]; then
+            echo "Keine $f — Lizenz-Gate ohne Ausnahmen."
+            echo "list=" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          list=() bad=0
+          while IFS= read -r line || [ -n "$line" ]; do
+            # Leer- und reine Kommentarzeilen überspringen.
+            [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+            if [[ "$line" =~ ^[[:space:]]*((@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*@[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)[[:space:]]+#[[:space:]]*[^[:space:]] ]]; then
+              list+=("${BASH_REMATCH[1]}")
+            else
+              echo "::error file=$f::Ungültige Zeile (erwartet: paket@x.y.z  # Begründung): $line"; bad=1
+            fi
+          done < "$f"
+          [ "$bad" = 0 ] || exit 1
+          joined="$(IFS=';'; echo "${list[*]}")"
+          echo "Ausnahmen: ${joined:-keine}"
+          echo "list=$joined" >> "$GITHUB_OUTPUT"
 
-  trivy:
-    name: Trivy filesystem scan
-    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v7
+      - name: Lizenz-Gate (backend)
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
+        working-directory: backend
+        env:
+          LICENSE_EXCLUDE: ${{ steps.licexc.outputs.list }}
+        run: |
+          EXCL=(); [ -n "$LICENSE_EXCLUDE" ] && EXCL=(--excludePackages "$LICENSE_EXCLUDE")
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+          npx --yes license-checker --production --excludePrivate --summary
+          npx --yes license-checker --production --excludePrivate "${EXCL[@]}" --onlyAllow "$LICENSE_ALLOW"
+
+      - name: Lizenz-Gate (frontend)
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
+        working-directory: frontend
+        env:
+          LICENSE_EXCLUDE: ${{ steps.licexc.outputs.list }}
+        run: |
+          EXCL=(); [ -n "$LICENSE_EXCLUDE" ] && EXCL=(--excludePackages "$LICENSE_EXCLUDE")
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+          npx --yes license-checker --production --excludePrivate --summary
+          npx --yes license-checker --production --excludePrivate "${EXCL[@]}" --onlyAllow "$LICENSE_ALLOW"
+
+      # Drittes Node-Paket nur in efa_studio (runner-Image). In allen anderen Repos
+      # gibt es runner/package.json nicht, der Step wird dort übersprungen.
+      - name: Lizenz-Gate (runner)
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' && hashFiles('runner/package.json') != '' }}
+        working-directory: runner
+        env:
+          LICENSE_EXCLUDE: ${{ steps.licexc.outputs.list }}
+        run: |
+          EXCL=(); [ -n "$LICENSE_EXCLUDE" ] && EXCL=(--excludePackages "$LICENSE_EXCLUDE")
+          npm install --omit=dev --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+          npx --yes license-checker --production --excludePrivate --summary
+          npx --yes license-checker --production --excludePrivate "${EXCL[@]}" --onlyAllow "$LICENSE_ALLOW"
+
       # Scannt Lockfiles (npm) + Dockerfiles auf bekannte CVEs.
       # ignore-unfixed: keine Fehlschläge bei CVEs ohne verfügbaren Fix (Base-Image-Rauschen).
       - name: Trivy fs scan
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
@@ -125,6 +294,7 @@ jobs:
       # NICHT blockierende Pass macht sie sichtbar (HIGH+CRITICAL, inkl. unfixed),
       # damit „keine Fixes verfügbar" nicht = „unsichtbar" wird.
       - name: Trivy fs scan — unfixed sichtbar machen (informativ)
+        if: ${{ !cancelled() && steps.classify.outputs.deps == 'true' }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
@@ -132,37 +302,4 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: false
-          exit-code: 0
-
-  trivy-secrets:
-    name: Trivy secret scan (blockierend)
-    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v7
-      # Versehentlich eingecheckte Secrets sind selten False-Positives — anders
-      # als der Misconfig-Scan (unten) blockiert dieser hier den Merge.
-      - name: Trivy secret scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: secret
-          severity: HIGH,CRITICAL
-          exit-code: 1
-
-  trivy-config:
-    name: Trivy misconfig scan (report-only)
-    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v7
-      # Prüft Dockerfiles + docker-compose auf Härtungslücken (root-User, fehlendes
-      # cap_drop/read_only, ungepinnte Images). exit-code 0 = report-only: sichtbar
-      # machen, ohne jeden Build zu brechen, solange die Container-Härtung noch läuft.
-      - name: Trivy misconfig scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: misconfig
-          severity: HIGH,CRITICAL
           exit-code: 0

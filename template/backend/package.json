@@ -47,5 +47,13 @@
   },
   "overrides": {
     "qs": "^6.16.0"
+  },
+  "efa": {
+    "dependencyReasons": {},
+    "dependencyExceptions": {
+      "cookie-parser": "Letztes Release 10/2024, Projekt der express-Organisation. Das SDK liest req.cookies; Ersatz durch eigene Cookie-Middleware ist offen.",
+      "ts-node": "Nur für npm run dev, landet nicht im Image. Ersatz durch node --watch ohne Zusatzpaket ist offen.",
+      "tsconfig-paths": "Nur für npm run dev zusammen mit ts-node, landet nicht im Image. Fällt mit ts-node weg."
+    }
   }
 }

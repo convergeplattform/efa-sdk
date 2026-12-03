@@ -2,6 +2,19 @@
 
 All notable changes to this template will be documented here.
 
+## [1.20.0] - 2026-12-03
+
+### Added
+
+- **Abhängigkeits-Regeln mit Gate (`scripts/check-deps.mjs`).** Für Coding-Agenten und Menschen gleich: (1) erst abwägen, ob ein Paket nötig ist oder bis zu etwa 100 Zeilen eigener Code reichen, und jede neue direkte Abhängigkeit in `package.json` → `efa.dependencyReasons` begründen; (2) keine zu neuen Pakete (mindestens 90 Tage auf npm, jede neu ins Lockfile kommende Version mindestens 7 Tage alt, auch transitiv); (3) keine ungewarteten (deprecated, GitHub-Repo archiviert, letztes Release älter als zwei Jahre). Ausnahmen begründet in `efa.dependencyExceptions`. Das Skript nutzt nur die Node-Standardbibliothek und läuft lokal (`node scripts/check-deps.mjs`, Teil von `scripts/ci-local.sh`) und im Security-Gate. Regeln: `CLAUDE.md` → „Abhängigkeiten“.
+- **`backend/.npmrc` und `frontend/.npmrc` mit `min-release-age=7`.** npm ≥ 11.10 installiert keine Version, die jünger als 7 Tage ist; `@efa-one/*` ist ausgenommen. Die Dockerfiles kopieren die Datei nicht (`npm ci` folgt dem Lockfile).
+- **`AGENTS.md`** verweist Codex und andere Agenten auf `CLAUDE.md`.
+
+### Changed
+
+- **`.github/workflows/security.yml` ist wieder die kanonische Fassung** aus dem Meta-Repo (ein Job `Security & License gate`, passend zum Ruleset `ruleset-app.json`), mit dem neuen Step „Abhängigkeits-Regeln“. Die alte Fassung mit fünf Jobs meldete den Required Check nicht.
+- **Ausnahmen im Template selbst:** `cookie-parser` (letztes Release 10/2024), `ts-node` und `tsconfig-paths` (letztes Release 12/2023) verletzen die Wartungsregel und stehen begründet in `backend/package.json` → `efa.dependencyExceptions`, bis sie durch eigenen Code ersetzt sind.
+
 ## [1.19.1] - 2026-12-01
 
 ### Changed
