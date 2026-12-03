@@ -87,7 +87,7 @@ const packuments = new Map();
 async function packument(name) {
   if (!packuments.has(name)) {
     packuments.set(name, (async () => {
-      const url = `${REGISTRY}/${name.replace('/', '%2F')}`;
+      const url = `${REGISTRY}/${encodeURIComponent(name)}`;
       for (let attempt = 1; ; attempt++) {
         try {
           const res = await fetch(url, { headers: { accept: 'application/json' } });
