@@ -45,6 +45,7 @@ const perFileThresholds = {
   'src/db/init.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
   'src/routes/openapi.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
   'src/routes/dev.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
+  'src/middleware/cookies.ts': { lines: 100, statements: 100, functions: 100, branches: 100 },
 };
 
 // Die Config wird immer aus dem Backend-Root geladen (dort läuft `npm test`).

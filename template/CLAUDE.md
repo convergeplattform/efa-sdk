@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.20.0
+efa-app-template-version: 1.20.1
 
 ## What this is
 
@@ -90,7 +90,9 @@ Abhängigkeit wieder heraus, wenn dir keine ehrliche Begründung einfällt.
 unverzichtbar ist, oder ein dringender Sicherheitsfix, der jünger als 7 Tage ist (dann
 einmalig `npm install <paket>@<version> --min-release-age=0`). Eine Ausnahme ist die
 Ausnahme: zuerst den Ersatz durch eigenen Code prüfen. Die Ausnahmen, die das Template
-selbst mitbringt (`cookie-parser`, `ts-node`, `tsconfig-paths`), sind zum Ablösen markiert.
+selbst mitbringt (`ts-node`, `tsconfig-paths`), sind zum Ablösen markiert. `cookie-parser`
+ist seit Template 1.20.1 durch eigenen Code ersetzt (`backend/src/middleware/cookies.ts`,
+rund 30 Zeilen): das Muster für solche Fälle.
 
 **Prüfen:** `node scripts/check-deps.mjs` (lokal gegen `origin/main`, auch Teil von
 `scripts/ci-local.sh`). In CI läuft dieselbe Prüfung im Security-Gate
@@ -122,6 +124,9 @@ behoben ist — `npm ls qs` zeigt die aufgelöste Version, `npm audit` die Advis
 - Frontend: use `useConvergeAuth()` hook → provides `{ user, theme, isReady }`
 - Backend: protect routes with `requireAuth` / `requireAdmin` from `./middleware/auth`
 - Cookie-based session is managed by `@efa-one/sdk/backend/auth.ts` via the exchange endpoint
+- The SDK reads the session from `req.cookies`. `readCookies` from `./middleware/cookies`
+  fills it and must stay in `index.ts` before the routes (`app.use(readCookies)`); the first
+  value wins when a cookie name appears twice. Do not add `cookie-parser` back.
 
 ### API calls use credentials: include
 All frontend fetch calls go through `apiFetch()` in `src/api.ts`.
@@ -218,7 +223,8 @@ dagegen steht ein `existsSync`-Guard in der Config, der beim Laden hart abbricht
 
 Was die mitgelieferten Tests abdecken (und warum genau das): den SQLite-Adapter
 (`dbSqlite.ts` — die Datei mit der meisten echten Logik, inkl. `$n`→`?`-Übersetzung),
-die Treiberwahl in `db.ts`, den Token-Exchange gegen eine echte SQLite und die
+die Treiberwahl in `db.ts`, die Cookie-Middleware (`middleware/cookies.ts`, auch im
+Durchstich Exchange → `requireAuth`), den Token-Exchange gegen eine echte SQLite und die
 Health-/OpenAPI-/Dev-Routen. Reine SDK-Fassaden (`middleware/auth.ts`, `audit.ts`)
 bekommen nur einen Export-Flächen-Test — ihr Verhalten gehört ins SDK, nicht hierher.
 
