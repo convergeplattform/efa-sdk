@@ -11,7 +11,7 @@ All notable changes to this template will be documented here.
 
 ### Upgrade für bestehende Apps
 
-`backend/src/middleware/cookies.ts` übernehmen, in `src/index.ts` (und `test/helpers/testApp.ts`) `app.use(cookieParser())` durch `app.use(readCookies)` ersetzen, dann `npm uninstall cookie-parser @types/cookie-parser`. Nutzt die App `req.signedCookies` oder JSON-Cookies, bleibt sie vorerst bei `cookie-parser` (mit begründeter Ausnahme).
+`backend/src/middleware/cookies.ts` übernehmen, in `src/index.ts` (und `test/helpers/testApp.ts`) `app.use(cookieParser())` durch `app.use(readCookies)` ersetzen, dann `npm uninstall cookie-parser @types/cookie-parser`. `req.cookies` hat keinen Prototyp mehr: statt `req.cookies.hasOwnProperty(x)` `Object.hasOwn(req.cookies, x)` oder `req.cookies[x]`. Nutzt die App `req.signedCookies` oder JSON-Cookies, bleibt sie vorerst bei `cookie-parser`; mit dem `scripts/check-deps.mjs` aus 1.20.1 braucht das Paket dann einen Eintrag in `efa.dependencyReasons` **und** in `efa.dependencyExceptions` (die Template-Baseline kennt es nicht mehr).
 
 ## [1.20.0] - 2026-12-03
 
