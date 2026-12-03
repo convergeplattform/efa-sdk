@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import request from 'supertest';
-import express, { type Response } from 'express';
+import express from 'express';
 import { readCookies } from '../../middleware/cookies';
 import { startTestDb, type TestDb } from '../../../test/helpers/sqliteDb';
 import { makeRsaKeypair, makePlatformToken } from '../../../test/factories';
-import type { AuthRequest } from '../../middleware/auth';
 
 /**
  * Durchstich Cookie-Middleware → SDK: Der Exchange setzt `app_session`, die
@@ -15,6 +14,10 @@ import type { AuthRequest } from '../../middleware/auth';
  * `requireAuth` fragt den Sitzungsstatus live beim Kernel ab (`serviceClient` →
  * `CONVERGE_GATEWAY_URL`). Das SDK merkt sich `fetch` beim Laden, deshalb wird
  * der Kernel hier vor jedem Import per `vi.hoisted` ersetzt.
+ *
+ * Geschützte Route ist `GET /api/auth/permissions` aus dem SDK-Router (hinter
+ * `requireAuth`) — bewusst kein eigener Test-Handler, den CodeQL als Route ohne
+ * Rate-Limit melden würde.
  */
 
 const { kernelCalls, ORIGINAL_FETCH } = vi.hoisted(() => {
@@ -22,8 +25,10 @@ const { kernelCalls, ORIGINAL_FETCH } = vi.hoisted(() => {
   const original = globalThis.fetch;
   process.env.CONVERGE_GATEWAY_URL = 'http://gateway.test';
   globalThis.fetch = (async (input: string | URL | Request) => {
-    calls.push(String(input));
-    return new Response(JSON.stringify({ active: true }), {
+    const url = String(input);
+    calls.push(url);
+    const body = url.includes('/permissions') ? { keys: ['template_app.default'] } : { active: true };
+    return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -52,16 +57,12 @@ beforeAll(async () => {
   db = await startTestDb();
   poolHolder.value = db.pool;
   const authRouter = (await import('../../routes/auth')).default;
-  const { requireAuth } = await import('../../middleware/auth');
 
   // Aufbau wie src/index.ts: Cookie-Middleware vor den Routen.
   app = express();
   app.use(express.json());
   app.use(readCookies);
   app.use('/api/auth', authRouter);
-  app.get('/api/me', requireAuth, (req: AuthRequest, res: Response) => {
-    res.json({ convergeId: req.user?.convergeId });
-  });
 });
 
 beforeEach(async () => {
@@ -100,12 +101,14 @@ describe('requireAuth liest app_session über die Cookie-Middleware', () => {
     const cookie = await exchange();
 
     // Act
-    const res = await request(app).get('/api/me').set('Cookie', `theme=dark; ${cookie}`);
+    const res = await request(app).get('/api/auth/permissions').set('Cookie', `theme=dark; ${cookie}`);
 
     // Assert
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ convergeId: 'converge-uuid-1' });
-    expect(kernelCalls).toHaveLength(1);
+    expect(res.body).toEqual({ keys: ['template_app.default'] });
+    // Erst der Sitzungsstatus (requireAuth), dann die Permissions der Person.
+    expect(kernelCalls).toHaveLength(2);
+    expect(kernelCalls[1]).toMatch(/\/api\/internal\/users\/converge-uuid-1\/permissions$/);
     expect(kernelCalls[0]).toMatch(
       /^http:\/\/gateway\.test\/api\/gateway\/converge_access\/api\/internal\/sessions\/.+\/status\?sub=converge-uuid-1/,
     );
@@ -113,7 +116,7 @@ describe('requireAuth liest app_session über die Cookie-Middleware', () => {
 
   it('antwortet ohne Cookie mit 401, ohne den Kernel zu fragen', async () => {
     // Act
-    const res = await request(app).get('/api/me');
+    const res = await request(app).get('/api/auth/permissions');
 
     // Assert
     expect(res.status).toBe(401);
@@ -126,8 +129,8 @@ describe('requireAuth liest app_session über die Cookie-Middleware', () => {
     const cookie = await exchange();
 
     // Act
-    const vorne = await request(app).get('/api/me').set('Cookie', `${cookie}; app_session=veraltet`);
-    const hinten = await request(app).get('/api/me').set('Cookie', `app_session=veraltet; ${cookie}`);
+    const vorne = await request(app).get('/api/auth/permissions').set('Cookie', `${cookie}; app_session=veraltet`);
+    const hinten = await request(app).get('/api/auth/permissions').set('Cookie', `app_session=veraltet; ${cookie}`);
 
     // Assert
     expect(vorne.status).toBe(200);
