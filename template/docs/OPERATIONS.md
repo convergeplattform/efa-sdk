@@ -3,7 +3,7 @@
 ## Local Development
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 26 (LTS)
 - PostgreSQL running locally (or via Docker)
 
 ### Setup

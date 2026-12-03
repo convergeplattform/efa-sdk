@@ -2,6 +2,16 @@
 
 All notable changes to this template will be documented here.
 
+## [1.23.0] - 2026-12-04
+
+### Changed
+
+- **Node 26 LTS.** Alle Base-Images (`backend/Dockerfile`, `frontend/Dockerfile`, `Dockerfile.single`) auf `node:26-alpine` (Digest-Pin), `@types/node` auf `^26`, `build-check.yml` auf `node-version: "26"`, in `.github/dependabot.yml` Sperren für Node 27 (`node`, `@types/node`); Lockfile unter `linux/amd64` neu erzeugt. Node 24 ist seit 20.10.2026 nur noch in Maintenance (Ende 30.04.2028), Node 26 ist Active LTS bis 20.10.2027 und wird bis 30.04.2029 gepflegt. npm bleibt 11.x, `min-release-age` in `.npmrc` gilt unverändert.
+
+### Upgrade für bestehende Apps
+
+In allen Dockerfiles `FROM node:24-alpine@sha256:…` durch `FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f` ersetzen, in `.github/workflows/build-check.yml` (und ggf. `docker-image.yml`) `node-version` auf `26`, in `backend/package.json` `@types/node` auf `^26.6.11`, in `.github/dependabot.yml` die Sperren für `node`/`@types/node` von 25 auf 27 heben, dann das Lockfile unter `linux/amd64` neu erzeugen. Native Module (`better-sqlite3`, `argon2`, `sharp`) einmal unter Node 26 bauen: auf Alpine kompiliert `better-sqlite3` per node-gyp, dafür braucht das Image `python3 make g++` wie in `Dockerfile.single` (ohne sie verwirft `npm ci` die optionale Abhängigkeit still). Der `security.yml`-Job bleibt bis zur plattformweiten Umstellung auf 24 (zentral aus `ci/templates/shared/security.yml`).
+
 ## [1.22.0] - 2026-12-04
 
 ### Changed

@@ -4,7 +4,7 @@
 # (@efa-one/sdk kommt via npm ci aus node_modules — kein template-core/-COPY mehr.)
 
 # ─── Stage 1: Frontend bauen (Vite) ───────────────────────────────────────────
-FROM node:24-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf AS frontend-build
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend-build
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
@@ -17,7 +17,7 @@ COPY frontend/ ./frontend/
 RUN cd frontend && npx vite build
 
 # ─── Stage 2: Backend bauen (tsc) ─────────────────────────────────────────────
-FROM node:24-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf AS backend-build
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS backend-build
 
 WORKDIR /app
 COPY backend/package*.json ./backend/
@@ -30,7 +30,7 @@ RUN cp backend/src/db/schema.sql        backend/dist/db/schema.sql \
  && cp backend/src/db/schema.sqlite.sql backend/dist/db/schema.sqlite.sql
 
 # ─── Runtime ──────────────────────────────────────────────────────────────────
-FROM node:24-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 # Kernel-Mindestversion dieser App: das efa Portal liest sie beim Freigeben einer Version, efa-agent prüft
 # sie vor dem Ausrollen (Updates aus dem Portal). Heben, sobald die App eine neuere Kernel-Schnittstelle nutzt.
 LABEL one.efa.min-kernel="v1.4.0"

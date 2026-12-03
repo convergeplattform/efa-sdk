@@ -37,6 +37,10 @@ updates:
     groups:
       backend-dev:            # devDependencies gebündelt = weniger PR-Rauschen
         dependency-type: development
+    ignore:
+      # Typen an die Runtime-Linie Node 26 LTS binden (nicht auf 27 vorziehen).
+      - dependency-name: "@types/node"
+        versions: [">=27"]
 
   # --- npm: Frontend ---
   - package-ecosystem: npm
@@ -53,19 +57,26 @@ updates:
       frontend-dev:
         dependency-type: development
 
-  # --- Docker-Base-Images (node:20-alpine, nginx:alpine) ---
+  # --- Docker-Base-Images (node:26-alpine, nginx:alpine) ---
+  # Node-Base bleibt auf der LTS-Linie 26; Digest-Updates laufen weiter.
   - package-ecosystem: docker
     directory: /backend
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /frontend
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   # --- Infra-Images im Compose (postgres) ---
   # Eigenes Ökosystem nötig: der docker-Updater liest nur Dockerfiles, `image:`-
