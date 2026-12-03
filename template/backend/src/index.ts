@@ -1,6 +1,5 @@
 import express from 'express';
 import cors, { CorsOptions } from 'cors';
-import cookieParser from 'cookie-parser';
 import path from 'path';
 import { pool } from './db';
 import { initDb } from './db/init';
@@ -12,6 +11,7 @@ import { registerPermissions } from '@efa-one/sdk/backend/permissions';
 import { registerApiMetadata } from '@efa-one/sdk/backend/apiRegistry';
 import { onUserDeleted } from '@efa-one/sdk/backend/userDeletions';
 import { deleteUserData } from './userDeletions';
+import { readCookies } from './middleware/cookies';
 
 // ─── Structured logging ───────────────────────────────────────────────────────
 
@@ -47,7 +47,7 @@ if (corsOrigins && corsOrigins.length > 0) {
 }
 app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.json());
-app.use(cookieParser());
+app.use(readCookies);
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
 

@@ -2,6 +2,17 @@
 
 All notable changes to this template will be documented here.
 
+## [1.20.1] - 2026-12-03
+
+### Changed
+
+- **`cookie-parser` durch eigene Middleware ersetzt.** `backend/src/middleware/cookies.ts` (`readCookies`, nur Node-Standardbibliothek) füllt `req.cookies` mit derselben Semantik, auf die sich das SDK verlässt: bei doppeltem Namen gewinnt der erste, Prozent-Kodierung wird aufgelöst (kaputte bleibt roh), Anführungszeichen um Werte fallen weg. Das Ergebnis hat keinen Prototyp (`__proto__` ist ein gewöhnlicher Eintrag). Nicht übernommen: signierte (`s:`) und JSON-Cookies (`j:`); Werte sind immer Strings. `cookie-parser` und `@types/cookie-parser` sind aus `backend/package.json` entfernt, ebenso die Ausnahme in `efa.dependencyExceptions` und die Einträge in `TEMPLATE_BASELINE` von `scripts/check-deps.mjs`; Lockfile unter `linux/amd64` neu erzeugt.
+- **Tests:** `unit/cookies.test.ts` (Parser und Middleware) und `routes/sessionCookie.test.ts` (Exchange setzt `app_session`, `requireAuth` findet es, erstes von zwei gleichnamigen Cookies gewinnt, altes Cookie auf `/` wird beim Exchange gelöscht). Per-Datei-Gate 100 % für `src/middleware/cookies.ts`.
+
+### Upgrade für bestehende Apps
+
+`backend/src/middleware/cookies.ts` übernehmen, in `src/index.ts` (und `test/helpers/testApp.ts`) `app.use(cookieParser())` durch `app.use(readCookies)` ersetzen, dann `npm uninstall cookie-parser @types/cookie-parser`. `req.cookies` hat keinen Prototyp mehr: statt `req.cookies.hasOwnProperty(x)` `Object.hasOwn(req.cookies, x)` oder `req.cookies[x]`. Nutzt die App `req.signedCookies` oder JSON-Cookies, bleibt sie vorerst bei `cookie-parser`; mit dem `scripts/check-deps.mjs` aus 1.20.1 braucht das Paket dann einen Eintrag in `efa.dependencyReasons` **und** in `efa.dependencyExceptions` (die Template-Baseline kennt es nicht mehr).
+
 ## [1.20.0] - 2026-12-03
 
 ### Added

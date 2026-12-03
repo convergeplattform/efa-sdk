@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@efa-one/sdk": "^2.0.0",
-    "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "express": "^4.22.3",
     "jsonwebtoken": "^9.0.2",
@@ -28,7 +27,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/cookie-parser": "^1.4.7",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.9",
@@ -51,7 +49,6 @@
   "efa": {
     "dependencyReasons": {},
     "dependencyExceptions": {
-      "cookie-parser": "Letztes Release 10/2024, Projekt der express-Organisation. Das SDK liest req.cookies; Ersatz durch eigene Cookie-Middleware ist offen.",
       "ts-node": "Nur für npm run dev, landet nicht im Image. Ersatz durch node --watch ohne Zusatzpaket ist offen.",
       "tsconfig-paths": "Nur für npm run dev zusammen mit ts-node, landet nicht im Image. Fällt mit ts-node weg."
     }
