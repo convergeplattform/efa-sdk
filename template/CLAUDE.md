@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.19.1
+efa-app-template-version: 1.20.0
 
 ## What this is
 
@@ -41,23 +41,68 @@ What the SDK provides:
 - `@efa-one/sdk/backend/userDeletions.ts` – `onUserDeleted`: Daten gelöschter Benutzer entfernen (im Scaffold verdrahtet)
 - `@efa-one/sdk/frontend/viewPreferences` – Persistenz-Adapter der `DataTable` (`createViewPreferencesClient`, `useViewPreferences`)
 
-### Externe Abhängigkeiten — erst prüfen, dann aufnehmen
-Keine neue npm-Dependency (oder OS-/`apk`-Paket) wird eingebaut, ohne sie vorher zu
-prüfen. Vor jedem `npm install <paket>` bzw. `apk add`:
+### Abhängigkeiten: selbst schreiben ist der Normalfall
 
-1. **Notwendigkeit** — kann das `@efa-one/sdk`, die Node-Standardbibliothek oder eine
-   bereits vorhandene Dependency das schon? Keine Dependency für Trivialitäten.
-2. **Lizenz** — permissiv ok (MIT, MIT-0, ISC, Apache-2.0, BSD, MPL-2.0, OFL-1.1).
-   **Copyleft (GPL/AGPL/LGPL) ist rückfragepflichtig**, nicht einfach aufnehmen.
-3. **Wartung & CVEs** — letzter Release aktuell? `npm audit` / Advisories sauber?
-   Unmaintainte Pakete (letzter Release > ~2 Jahre) meiden.
-4. **Angriffsfläche** — parst das Paket untrusted Input (Uploads, externe Feeds)?
-   Ist es ein natives Modul? Dann bewusst entscheiden + isolieren.
+Jede Abhängigkeit ist dauerhaft Wartung, Angriffsfläche und ein Update mehr, das jemand
+prüfen muss, und zwar für die ganze Lebenszeit der App. Deshalb gilt für jedes neue
+npm-Paket (auch `devDependencies`) und jedes neue OS-/`apk`-Paket:
 
-Keine `DEPENDENCIES.md` pflegen — der Dependency-Nachweis lebt in `package-lock.json`
-+ `npm audit`. Wer die mitgelieferten Workflows nutzt, bekommt CVE- und Lizenzprüfung
-automatisch (Dependabot, Trivy, `license-checker` — Copyleft GPL/AGPL/LGPL failt den Build);
-ohne sie deckt `scripts/ci-local.sh` dieselben Prüfungen lokal ab.
+1. **Erst abwägen, ob es das Paket braucht.** Bevor du `npm install <paket>` ausführst:
+   Kann das `@efa-one/sdk`, die Node-Standardbibliothek, das Web-Platform-API im Browser
+   oder eine Abhängigkeit, die schon da ist, das? Lässt es sich mit **bis zu etwa 100
+   Zeilen eigenem, getestetem Code** lösen? Dann schreibst du es selbst. Beispiele, die
+   immer selbst geschrieben werden: Datum formatieren (SDK `format`), UUIDs
+   (`crypto.randomUUID`), HTTP-Aufrufe (`fetch`), Debounce/Throttle, Deep-Clone
+   (`structuredClone`), Klassennamen zusammensetzen, kleine Parser und Validierungen,
+   CSV-Ausgabe, Pfad- und String-Helfer. Ein Paket lohnt sich nur, wenn es echtes
+   Fachwissen bündelt, das du nicht nachbauen solltest: Kryptografie, Datenbanktreiber,
+   PDF-/Office-Formate, Bildverarbeitung, Protokolle.
+2. **Keine zu neuen Pakete.** Das Paket gibt es seit mindestens **90 Tagen** auf npm, und
+   jede Version, die neu ins Lockfile kommt (auch transitiv), ist mindestens **7 Tage**
+   alt. Frisch veröffentlichte Versionen sind der Weg, auf dem kompromittierte Pakete
+   verteilt werden, bevor es einen CVE-Eintrag gibt. `backend/.npmrc` und
+   `frontend/.npmrc` setzen dafür `min-release-age=7` (wirkt ab npm 11.10; ältere npm
+   warnen „Unknown project config“ und ignorieren es, dann fängt es das Gate).
+3. **Keine Pakete, die nicht mehr gewartet werden.** Die eingesetzte Version ist nicht
+   als deprecated markiert, das GitHub-Repository ist nicht archiviert, und das letzte
+   Release ist höchstens **zwei Jahre** alt.
+
+Dazu wie bisher: **Lizenz** permissiv (Allowlist im Security-Gate, Copyleft ist
+rückfragepflichtig), **Angriffsfläche** bewusst entscheiden, wenn das Paket fremde
+Eingaben parst (Uploads, Feeds) oder ein natives Modul ist.
+
+**Begründung im `package.json`.** Jede direkte Abhängigkeit, die nicht schon das Template
+mitbringt, steht mit einem Satz in `package.json` → `efa.dependencyReasons`: wofür, und
+warum es nicht mit eigenem Code geht. Fehlt der Eintrag, ist das Gate rot. Nimm die
+Abhängigkeit wieder heraus, wenn dir keine ehrliche Begründung einfällt.
+
+```json
+"efa": {
+  "dependencyReasons": {
+    "pdf-lib": "PDF-Export der Prüfberichte mit Formularfeldern; das PDF-Format selbst zu schreiben wäre ein eigenes Projekt."
+  },
+  "dependencyExceptions": {}
+}
+```
+
+**Ausnahmen** stehen begründet in `efa.dependencyExceptions` (Schlüssel `paket` oder
+`paket@version`), z. B. ein Paket ohne Release seit zwei Jahren, das trotzdem fertig und
+unverzichtbar ist, oder ein dringender Sicherheitsfix, der jünger als 7 Tage ist (dann
+einmalig `npm install <paket>@<version> --min-release-age=0`). Eine Ausnahme ist die
+Ausnahme: zuerst den Ersatz durch eigenen Code prüfen. Die Ausnahmen, die das Template
+selbst mitbringt (`cookie-parser`, `ts-node`, `tsconfig-paths`), sind zum Ablösen markiert.
+
+**Prüfen:** `node scripts/check-deps.mjs` (lokal gegen `origin/main`, auch Teil von
+`scripts/ci-local.sh`). In CI läuft dieselbe Prüfung im Security-Gate
+(`.github/workflows/security.yml`, Step „Abhängigkeits-Regeln“): am PR gegen die Base,
+wöchentlich nur die Wartung, damit verwaiste Pakete auffallen. Dependabot-PRs prüft es
+ohne Versionsalter, weil dessen Cooldown (7 Tage) schon greift. Eigene Pakete
+(`@efa-one/*`) sind von den Altersregeln ausgenommen.
+
+Keine `DEPENDENCIES.md` pflegen — Versionen, Transitive und Hashes stehen im
+`package-lock.json`, die Begründung im `package.json`. CVEs und Lizenzen prüfen
+Dependabot, Trivy und `license-checker` automatisch; ohne die Workflows deckt
+`scripts/ci-local.sh` dieselben Prüfungen lokal ab.
 
 #### `overrides` in `backend/package.json` — warum, und wann sie wieder weg darf
 

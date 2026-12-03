@@ -7,6 +7,7 @@
 #   2. License-Gate (prod-Install + Copyleft-Verbot)   — Install nötig, langsamer
 #   3. Trivy fs-Scan (CRITICAL, ignore-unfixed)        — nur wenn `trivy` installiert
 #   4. Trivy config/secret (report-only, bricht nicht) — nur wenn `trivy` installiert
+#   5. Abhängigkeits-Regeln (scripts/check-deps.mjs)   — Begründung, Alter, Wartung
 #
 # Usage:  ci-local.sh [repo-verzeichnis]     (Default: aktuelles Verzeichnis)
 # Exit 0 = alle blockierenden Gates grün, sonst 1.
@@ -71,6 +72,16 @@ if command -v trivy >/dev/null 2>&1; then
   trivy fs --scanners misconfig,secret --severity HIGH,CRITICAL --exit-code 0 --quiet . || true
 else
   echo "(trivy nicht installiert → fs-/config-Scan übersprungen. Install: brew install trivy)"
+fi
+
+# 5) Abhängigkeits-Regeln: Begründung neuer Pakete, Mindestalter neuer Versionen
+# (gegen origin/main), Wartung. GitHub-Token aus `gh`, falls angemeldet (Archiv-Prüfung).
+echo ""
+echo "── Abhängigkeits-Regeln (check-deps) ──────────────────"
+if [ -f scripts/check-deps.mjs ]; then
+  if ! GH_TOKEN="${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}" node scripts/check-deps.mjs; then FAIL=1; fi
+else
+  echo "(scripts/check-deps.mjs fehlt → übersprungen)"
 fi
 
 echo ""

@@ -116,6 +116,38 @@ jobs:
           npx --yes license-checker --production --excludePrivate
           --onlyAllow "MIT;MIT-0;ISC;Apache-2.0;BSD-2-Clause;BSD-3-Clause;0BSD;MPL-2.0;OFL-1.1;Unlicense;CC0-1.0;BlueOak-1.0.0;Python-2.0;(MPL-2.0 OR Apache-2.0)"
 
+  # Abhängigkeits-Regeln des App-Scaffolds (template/scripts/check-deps.mjs):
+  # Begründung je neuer direkter Abhängigkeit, Mindestalter neuer Paketversionen,
+  # Wartung (deprecated, Repo archiviert, zwei Jahre ohne Release). Dieselbe
+  # Prüfung läuft in jeder App über den kanonischen Security-Gate; hier, damit das
+  # Template selbst sauber bleibt, bevor es kopiert wird. Am PR gegen den Base-Commit,
+  # beim Push gegen den Stand davor, sonst nur Wartung. Dependabot-PRs ohne Versionsalter.
+  dependency-rules:
+    name: Dependency rules (template)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: check-deps
+        working-directory: template
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Nur wenn Dependabot den PR geöffnet UND diesen Lauf ausgelöst hat; ein Mensch,
+          # der auf den Dependabot-Branch pusht, bekommt die volle Prüfung.
+          DEPS_SKIP_AGE: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
+          # PR: Base-Commit des PRs. Push (auch per workflow_call, Org IMH-Baugeo): Stand
+          # vor dem Push. Sonst (Wochenlauf, Handstart) kein Vergleich, nur Wartung.
+          DEPS_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'none' }}
+        run: |
+          set -euo pipefail
+          case "$DEPS_BASE" in none|0000000000000000000000000000000000000000) DEPS_BASE=none ;; *)
+            git fetch --no-tags --depth=1 origin "$DEPS_BASE" ;; esac
+          node scripts/check-deps.mjs --base "$DEPS_BASE"
+
   trivy:
     name: Trivy filesystem scan
     runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || vars.RUNNER_LABEL || 'ubuntu-latest' }}
