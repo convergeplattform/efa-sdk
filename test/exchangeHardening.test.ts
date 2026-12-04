@@ -106,6 +106,19 @@ describe('classifyPlatformToken', () => {
 });
 
 describe('POST /exchange with the pre-filter', () => {
+  it('answers 400, not 500, when the request has no body (Express 5: req.body undefined)', async () => {
+    const res = await request(app()).post('/api/auth/exchange');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'token required' });
+  });
+
+  it('answers 400 without any body parser in front of the router', async () => {
+    const bare = express();
+    bare.use('/api/auth', createExchangeRouter({ query: vi.fn() } as never));
+    const res = await request(bare).post('/api/auth/exchange');
+    expect(res.status).toBe(400);
+  });
+
   it('exchanges a login token (browser path, no provenance needed)', async () => {
     const res = await request(app()).post('/api/auth/exchange').send({ token: platformToken() });
     expect(res.status).toBe(200);

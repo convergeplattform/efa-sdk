@@ -678,7 +678,8 @@ export function createExchangeRouter(pool: Pool): Router {
   const router = Router();
 
   router.post('/exchange', async (req: Request, res: Response) => {
-    const { token } = req.body as { token?: string };
+    // Express 5 setzt req.body nur, wenn ein Body geparst wurde; ohne Body ist es undefined.
+    const { token } = (req.body ?? {}) as { token?: string };
     if (!token) {
       res.status(400).json({ error: 'token required' });
       return;
