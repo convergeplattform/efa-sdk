@@ -125,9 +125,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # Das Scaffold spiegelt die Plattform-Linien, nicht „das Neueste": alle Apps
-      # fahren Express 4; ein Sprung auf 5 ist ein eigenes Vorhaben (Breaking) und
-      # muss zuerst im SDK (peer `express >=4`) und in den Bestands-Apps passieren.
+      # Das Scaffold spiegelt die Plattform-Linien, nicht „das Neueste". Seit
+      # Template 1.22.0 auf Express 5 wie kernel, ai, chat, studio; der nächste
+      # Major kommt von Hand mit Template-Changelog, nicht per Bot-PR.
       - dependency-name: "express"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/express"
@@ -153,11 +153,11 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # Tailwind bleibt plattformweit v3-LTS — v4 ist Breaking (eigenes Vorhaben).
+      # Tailwind-Majors von Hand (v3 → v4 war ein eigenes Vorhaben, Vorlage auf v4).
       - dependency-name: "tailwindcss"
         update-types: ["version-update:semver-major"]
-      # React 18 ist die Plattform-Linie (SDK-peer `react >=18`, alle Apps auf 18).
-      # Ein Sprung auf 19 wird plattformweit koordiniert, nicht per Scaffold-PR.
+      # React-Majors werden plattformweit koordiniert, nicht per Scaffold-PR. Seit
+      # Template 1.22.0 auf React 19 wie die Plattform-Apps; SDK-Peer bleibt `react >=18`.
       - dependency-name: "react"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-dom"
@@ -166,8 +166,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/react-dom"
         update-types: ["version-update:semver-major"]
-      # react-router bleibt auf v6: v7 zieht das Data-Router-Modell nach und würde
-      # den HashRouter-Deeplink-Vertrag der eingebetteten Apps berühren.
+      # react-router-Majors von Hand: Vorlage auf v7 mit HashRouter-Deeplinks. v8
+      # (06/2026) streicht `react-router-dom`, verlangt React >= 19.2.7 und macht
+      # alle v8-Future-Flags zur Vorgabe; das ist ein eigenes Vorhaben.
       #
       # BEIDE Namen nötig: `react-router-dom` ist die direkte Dependency, aber
       # Dependabot öffnet den Major als *ancestor update* mit `react-router` als
@@ -178,7 +179,7 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-router-dom"
         update-types: ["version-update:semver-major"]
-      # lucide-react folgt der SDK-peer-Untergrenze (>=0.400.0).
+      # lucide-react-Majors von Hand (Vorlage seit 1.22.0 auf 1.x; SDK-Peer >=0.400.0).
       - dependency-name: "lucide-react"
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"

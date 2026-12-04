@@ -1,6 +1,6 @@
 # efa-one App Template
 
-efa-app-template-version: 1.20.1
+efa-app-template-version: 1.22.0
 
 ## What this is
 
@@ -113,9 +113,10 @@ Dependabot, Trivy und `license-checker` automatisch; ohne die Workflows deckt
 selbst verlangt** — er gehört dokumentiert, sonst wird er später entweder blind
 entfernt (Lücke kommt zurück) oder ewig mitgeschleppt.
 
-| Override | Grund | Weg, sobald … |
-|---|---|---|
-| `qs: ^6.16.0` | express 4 pinnt `~6.15.1`; die beiden offenen qs-Advisories ([GHSA-4mjr-xmp4-gh2g](https://github.com/advisories/GHSA-4mjr-xmp4-gh2g) DoS, [GHSA-x5fp-wj9c-mxmx](https://github.com/advisories/GHSA-x5fp-wj9c-mxmx) array-limit-Bypass) sind erst ab **6.16.0** gefixt. Auf der express-4-Linie ist der Fix also **nicht erreichbar** — die Plattform hält express 4 aber bewusst (siehe Ignore-Regel in `.github/dependabot.yml`). | express eine 4.x-Version mit `qs >= 6.16.0` ausliefert (oder die Plattform auf express 5 geht) |
+Derzeit hat die Vorlage **keine** `overrides`. Der frühere Eintrag `qs: ^6.16.0` (express 4 pinnte
+`~6.15.1`, die qs-Advisories GHSA-4mjr-xmp4-gh2g und GHSA-x5fp-wj9c-mxmx waren dort nicht
+erreichbar) ist mit express 5 entfallen (Template 1.22.0): express 5.3 verlangt selbst `qs ^6.16.0`.
+Kommt ein Override dazu, hier als Tabelle mit Override, Grund und „Weg, sobald …“ eintragen.
 
 Vor dem Entfernen eines Overrides immer prüfen, ob das ursprüngliche Problem wirklich
 behoben ist — `npm ls qs` zeigt die aufgelöste Version, `npm audit` die Advisories.

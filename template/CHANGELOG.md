@@ -2,6 +2,21 @@
 
 All notable changes to this template will be documented here.
 
+## [1.22.0] - 2026-12-04
+
+### Changed
+
+- **React 19.** `frontend/package.json`: `react`/`react-dom` `^19.3.1`, `@types/react` `^19.3.3`, `@types/react-dom` `^19.3.0`. Code in der Vorlage brauchte keine Änderung (kein `ReactDOM.render`, kein `defaultProps`/`propTypes`, keine String-Refs, kein globaler `JSX`-Namespace). Die Plattform-Apps (kernel, ai, chat, studio, portal) laufen schon auf 19; der SDK-Peer bleibt `react >=18`.
+- **Express 5.** `backend/package.json`: `express` `^5.3.0`, `@types/express` `^5.0.6`. Statische Auslieferung (`express.static`, `index: false`) und der SPA-Fallback per `app.use` funktionieren unverändert. Der `overrides`-Eintrag `qs: ^6.16.0` entfällt, weil express 5.3 selbst `qs ^6.16.0` verlangt (siehe `CLAUDE.md` → „`overrides`“).
+- **lucide-react 1.x** (`^1.82.0`). Marken-Icons (Github, Linkedin, Slack …) gibt es in 1.x nicht mehr, Icons tragen standardmäßig `aria-hidden`.
+- Lockfiles unter `linux/amd64` neu erzeugt.
+
+### Upgrade für bestehende Apps
+
+- **React 19:** `npm install react@^19.3.1 react-dom@^19.3.1` und `npm install -D @types/react@^19.3.3 @types/react-dom@^19.3.0`. Bei Typfehlern hilft `npx types-react-codemod preset-19 ./src`: `useRef()` braucht ein Argument (`useRef<T>(null)`), `JSX.Element` heißt `React.JSX.Element`. Zur Laufzeit entfallen `ReactDOM.render` (→ `createRoot`), `defaultProps` an Funktionskomponenten und `react-dom/test-utils` (`act` aus `react`).
+- **Express 5:** `npm install express@^5.3.0` und `npm install -D @types/express@^5.0.6`, `overrides.qs` aus `backend/package.json` löschen. Dann prüfen: Wildcard-Routen `'*'` heißen jetzt `'/*splat'`, optionale Parameter `:x?` werden zu `{/:x}`; `req.body` ist `undefined`, wenn kein Body kam (nie `const { a } = req.body` ohne `?? {}` destrukturieren, sonst 500 statt 400); `req.query` ist nur lesbar; `res.status()` nimmt nur ganze Zahlen 100–999; `app.del`, `req.param()`, `res.redirect('back')` und `res.sendfile` sind entfernt. Codemod: `npx codemod@latest @expressjs/v5-migration-recipe`.
+- **lucide-react:** `npm install lucide-react@^1.82.0`. Nur wer Marken-Icons nutzt, muss sie durch eigene SVGs ersetzen.
+
 ## [1.20.1] - 2026-12-03
 
 ### Changed
