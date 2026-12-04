@@ -98,11 +98,11 @@ updates:
       - dependency-name: "@radix-ui/*"
         update-types: ["version-update:semver-major"]
       # ── Laufzeit-/Toolchain-Linien ──────────────────────────────────────────
-      # @types/node auf der Untergrenze halten: engines sagt `node >=20`. Mit
-      # neueren Typen würden Node-24-only-APIs unbemerkt durchrutschen und erst
-      # bei einem Konsumenten auf Node 20 knallen.
+      # @types/node auf der Untergrenze halten: engines sagt `node >=24`. Mit
+      # neueren Typen würden Node-26-only-APIs unbemerkt durchrutschen und erst
+      # bei einem Konsumenten auf Node 24 knallen.
       - dependency-name: "@types/node"
-        versions: [">=21"]
+        versions: [">=25"]
       # TS auf der letzten JS-basierten Linie (6.0.x) halten — der native 7.0-Compiler
       # wird von typescript-eslint nicht unterstützt (Lint bricht hart ab, nicht nur
       # einzelne Regeln). Siehe CLAUDE.md „TypeScript-Version". Kein Auto-Major.
@@ -132,8 +132,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/express"
         update-types: ["version-update:semver-major"]
+      # Scaffold-Runtime ist Node 26 LTS: Typen an diese Linie binden.
       - dependency-name: "@types/node"
-        versions: [">=25"]
+        versions: [">=27"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
 
@@ -188,7 +189,7 @@ updates:
   # --- Docker-Base-Images der Scaffold-Dockerfiles ---
   # `directories` (Mehrzahl) statt drei Einzelblöcke: der docker-Updater scannt NICHT
   # rekursiv, sondern nur Dateien direkt im konfigurierten Verzeichnis. /template muss
-  # deshalb eigens genannt werden — dort liegt `Dockerfile.single` (3× FROM node:24-alpine
+  # deshalb eigens genannt werden — dort liegt `Dockerfile.single` (3× FROM node:26-alpine
   # mit Digest-Pin) für die Single-Container-Variante.
   - package-ecosystem: docker
     directories:
@@ -204,7 +205,7 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # Node-Base bleibt plattformweit 24 LTS (nicht auf 25/26 vorziehen).
+      # Node-Base bleibt plattformweit 26 LTS (nicht auf 27 vorziehen).
       # Digest-/Security-Updates innerhalb der Linie laufen weiter.
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]

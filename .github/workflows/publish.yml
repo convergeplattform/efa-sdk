@@ -33,13 +33,13 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Install
         run: npm ci
 
-      # Trusted Publishing (OIDC) braucht npm >= 11.5.1 — Node 24 bringt npm 11.x,
+      # Trusted Publishing (OIDC) braucht npm >= 11.5.1 — Node 26 bringt npm 11.x,
       # zur Sicherheit auf latest heben.
       - name: npm auf OIDC-fähige Version heben
         run: npm install -g npm@latest

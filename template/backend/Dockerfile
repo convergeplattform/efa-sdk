@@ -1,4 +1,4 @@
-FROM node:24-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf AS builder
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS builder
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ RUN cd backend && npm run build
 RUN cp backend/src/db/schema.sql backend/dist/db/schema.sql
 
 # ─── Runtime image ────────────────────────────────────────────────────────────
-FROM node:24-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 # Kernel-Mindestversion dieser App: das efa Portal liest sie beim Freigeben einer Version, efa-agent prüft
 # sie vor dem Ausrollen (Updates aus dem Portal). Heben, sobald die App eine neuere Kernel-Schnittstelle nutzt.
 LABEL one.efa.min-kernel="v1.4.0"
